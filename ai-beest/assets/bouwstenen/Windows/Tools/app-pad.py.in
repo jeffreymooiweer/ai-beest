@@ -1,0 +1,64 @@
+"""Vind een geregistreerde Windows-app zonder opdrachten, installatie of schijfscan."""
+from pathlib import Path
+import os, re, sys, winreg as w
+def val(k,key):
+    try:
+        v,t=w.QueryValueEx(k,key)
+        return os.path.expandvars(v).strip() if t in (w.REG_SZ,w.REG_EXPAND_SZ) else ''
+    except OSError:return ''
+def entries(root,sub,view):
+    try:
+        with w.OpenKey(root,sub,0,w.KEY_READ|view) as base:
+            for i in range(w.QueryInfoKey(base)[0]):
+                try:
+                    key=w.EnumKey(base,i)
+                    with w.OpenKey(base,key,0,w.KEY_READ|view) as reg:
+                        yield key,reg
+                except OSError:continue
+    except OSError:return
+def norm(name):
+    return re.sub(r'[^a-z0-9+]+','',name.casefold())
+def resolve(name):
+    name=re.sub(r'(?i)\.exe$','',name.strip())
+    if not name or len(name)>85 or not re.fullmatch(r'[\w .+()-]+',name) or not norm(name):
+        raise SystemExit('Gebruik alleen de programmanaam.')
+    search=norm(name)
+    paths={}
+    safe_roots=[Path(os.environ[k]).resolve() for k in ('ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA') if k in os.environ]
+    def add(path,score):
+        if not path:return
+        v=str(path).strip()
+        if not re.match(r'^[A-Za-z]:[\\/]',v) or not v.casefold().endswith('.exe') or re.search(r'[&|^%<>!"\r\n]',v):return
+        p=Path(v)
+        if not any(p.is_relative_to(r) for r in safe_roots):return
+        if p.stem.lower().startswith(('unins','update','install','setup','remove','repair')):return
+        try:
+            p=p.resolve(strict=True)
+            if not any(p.is_relative_to(r) for r in safe_roots) or not p.is_file():return
+            if set(part.lower() for part in p.parts).intersection({'temp','downloads','cache','windowsapps'}):return
+            paths[p]=max(paths.get(p,0),score)
+        except (ValueError,OSError):pass
+    for root in (w.HKEY_CURRENT_USER,w.HKEY_LOCAL_MACHINE):
+        for view in (w.KEY_WOW64_64KEY,w.KEY_WOW64_32KEY):
+            for key,reg in entries(root,r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths',view):
+                if norm(Path(key).stem)==search:add(val(reg,'').strip('"'),5)
+            for _,reg in entries(root,r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',view):
+                label=val(reg,'DisplayName')
+                product=re.sub(r'(?i)\s*(?:\((?:x64|x86|64-bit|32-bit)\)|\d+(?:\.\d+)+(?:\s*\(.*\))?)\s*$','',label).strip()
+                exact=search in (norm(product),norm(label))
+                if not exact and not re.match(re.escape(name)+r'(?=[\s(-])',label,re.I): continue
+                icon=re.sub(r',\s*-?\d+$','',val(reg,'DisplayIcon')).strip().strip('"')
+                if icon and (exact or norm(Path(icon).stem)==search):add(icon,5 if exact else 4)
+                location=val(reg,'InstallLocation').strip('"')
+                if location:
+                    for part in [name,name.replace(' ',''),product]:
+                        if part and re.fullmatch(r'[\w .+()-]+',part):add(Path(location)/(part+'.exe'),4)
+                for base in safe_roots:
+                    for part in (name,product):
+                        if part and re.fullmatch(r'[\w .+()-]+',part):add(base/part/(part+'.exe'),3)
+    if not paths:raise SystemExit('Geen eenduidig geregistreerd programma gevonden. Controleer de exacte naam. Geen schijfscan.')
+    best=[p for p,rank in paths.items() if rank==max(paths.values())]
+    if len(best)!=1:raise SystemExit('Meerdere kandidaten. Controleer handmatig de geregistreerde app.')
+    return best[0]
+if __name__=='__main__':
+    print(resolve(' '.join(sys.argv[1:])))

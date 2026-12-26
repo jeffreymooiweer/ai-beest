@@ -1,0 +1,34 @@
+from cli import *
+BIN=APP.parent/'Tools/Vision'
+def negative(r,answer,language,force=False):
+ terms={
+ 'nederlands':r'niet|geen|nooit|niets|nergens|niemand|zonder|noch|onbetaald|ongeopend',
+ 'engels':r"not|[a-z]+n['’]t|never|nothing|without|nobody|cannot|no|unpaid|unopened|nowhere|none|neither|nor",
+ 'duits':r'nicht|kein(?:e|en|em|es|er)?|nie|ohne|niemals|niemand|nichts|nirgendwo',
+ 'frans':r'jamais|pas|sans|aucun[e]?|rien|personne|plus',
+ 'spaans':r'no|nunca|sin|nadie|nada|ninguna?',
+ 'italiaans':r'non|mai|senza|nessuno|niente',
+ 'portugees':r'não|nunca|sem|nada|ninguém',
+ 'pools':r'nie|nigdy|bez|żaden|nic|nikt'}
+ def present(s,term):return bool(re.search(r'\b(?:'+term+r')\b',s,re.I))
+ suspect=force or present(r,terms['nederlands']+'|'+terms['engels'])
+ if suspect and language in terms:
+  check(present(answer,terms[language]),'Ontkenning niet bevestigd in de vertaling. Controleer de zin afzonderlijk.')
+def translate(v):
+ lang=v['lang'].lower()
+ dest={'nederlands':'Dutch','engels':'English','frans':'French','duits':'German','spaans':'Spanish','italiaans':'Italian','portugees':'Portuguese','pools':'Polish','turks':'Turkish','russisch':'Russian','chinees':'Chinese','japans':'Japanese','arabisch':'Arabic','oekraïens':'Ukrainian','zweeds':'Swedish','grieks':'Greek','deens':'Danish','roemeens':'Romanian'}
+ q=v['text'].strip()
+ check(lang in dest and 1<=len(q)<=1480 and '<|' not in q and '\x00' not in q,'Kies een ondersteunde taal en een korte passage.')
+ prompt='Translate the following text into '+dest[lang]+'. Note that you should only output the translated result without any additional explanation:\n\n'+q
+ args=[BIN/'llama-completion.exe','-m',MODELS/'Hy-MT3-1.8B-Q4_K_M.gguf','--jinja','-cnv','-st','--no-display-prompt','--no-escape','--no-warmup','-t','7','-c','3072','-n','730','--temp','0','-ngl','0','--device','none','-p',prompt]
+ r=subprocess.run(args,capture_output=True,timeout=82,creationflags=subprocess.CREATE_NO_WINDOW,cwd=BIN,stdin=subprocess.DEVNULL)
+ if os.environ.get('QWEN_TESTLOG'):print(r.returncode,repr(r.stdout.decode('utf-8','replace')[-350:]),r.stderr.decode('utf8','replace')[-300:],file=sys.stderr)
+ check(r.returncode==0,'De vertaling is niet voltooid.')
+ s=r.stdout.decode('utf8','replace').strip()
+ check(s.endswith('[end of text]'),'Vertaling mogelijk afgebroken. Verdeel de tekst in kortere fragmenten.')
+ s=s.removesuffix('[end of text]').strip()
+ check(0<len(s)<3500 and '<|' not in s and prompt not in s,'Geen betrouwbare vertaling.')
+ negative(r=q,answer=s,language=lang,force=v.get('neg',False))
+ def ids(a):return re.findall(r'(?<!\w)(?:[A-Za-z]+[-_])?\d+(?:[.,:]\d+)?',a.replace(',','.'))
+ if ids(q)!=ids(s):s='Controleer de codes en getallen in deze vertaling.\n\n'+s
+ return dict(text=s.replace('![','! [').replace('](','] (').replace('<','&lt;'))

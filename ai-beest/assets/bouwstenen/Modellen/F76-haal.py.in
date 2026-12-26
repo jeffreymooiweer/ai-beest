@@ -1,0 +1,19 @@
+from lab import *
+def hf(repo,paths,out):
+ out.mkdir(parents=True,exist_ok=True)
+ z=json.load(ur.urlopen('https://huggingface.co/api/models/'+repo+'?blobs=true'))
+ for p in paths:
+  item=next(i for i in z['siblings'] if i['rfilename']==p)
+  h=item.get('lfs',{}).get('sha256');f=out/p.split('/')[-1];tmp=f.with_suffix(f.suffix+'.part')
+  if not f.exists():
+   url='https://huggingface.co/'+repo+'/resolve/'+z['sha']+'/'+p
+   print(repo,p,item['size'],flush=True)
+   cmd(['curl.exe','--retry','3','--proto','=https','--proto-redir','=https','-fsSL','-C','-','-o',tmp,url],950)
+   assert tmp.stat().st_size==item['size'] and (sha(tmp)==h if h else hashlib.sha1(b'blob '+str(tmp.stat().st_size).encode()+b'\0'+tmp.read_bytes()).hexdigest()==item['blobId'])
+   tmp.replace(f)
+  assert f.stat().st_size==item['size'] and (not h or sha(f)==h)
+  with open(D/'gewichten.jsonl','a',encoding='utf8') as l:l.write(json.dumps([repo,z['sha'],p,sha(f)])+'\n')
+  print(f.name,'OK',flush=True)
+if __name__=='__main__':
+ hf('onnx-community/depth-anything-v2-small',['onnx/model.onnx','preprocessor_config.json'],D/'diepte')
+ hf('Comfy-Org/RelayVSR',['vae/relayvsr_flash_vae_x2_fp32.safetensors','diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors'],D/'relay')

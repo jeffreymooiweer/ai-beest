@@ -1,0 +1,69 @@
+from lab import *
+import wave
+RATE=16000
+def lees(p,lim=1500):
+ b=ff('-i',p,'-vn','-t',lim+1,'-f','s16le','-ac','1','-ar',RATE,'pipe:1')
+ x=np.frombuffer(b,dtype='<i2')
+ check(RATE*.35<len(x)<=(lim+.1)*RATE,f'Kies hoorbare spraak van 0,5 tot {lim} seconden.')
+ return x
+def wav(p,x):
+ with wave.open(str(p),'wb')as w:
+  w.setparams((1,2,RATE,0,'NONE','NONE'));w.writeframes(x.astype('<i2').tobytes())
+def luister(x,lang=None):
+ from faster_whisper import WhisperModel
+ net=WhisperModel(str(D/'whisper'),device='cpu',compute_type='int8',cpu_threads=6,num_workers=1,local_files_only=True)
+ stream,info=net.transcribe(x.astype('float32')/32768,word_timestamps=True,beam_size=3,language=lang,condition_on_previous_text=False,vad_filter=True,vad_parameters={'min_silence_duration_ms':520})
+ rows=[]
+ for seg in stream:
+  for w in seg.words or []:
+   txt=w.word.strip()
+   if txt and w.end>w.start and w.start<len(x)/RATE:
+    rows.append([round(w.start,3),round(min(len(x)/RATE,w.end),3),txt,round(w.probability,3)])
+ return info.language,rows
+def groepen(rows,lim=73,sec=5.8):
+ group=[];length=0
+ for a,b,w,c in rows:
+  if group and (a-group[-1][1]>.8 or length+len(w)>lim or b-group[0][0]>sec or re.search(r'[.!?]$',group[-1][2])):
+   yield group[0][0],group[-1][1],' '.join(r[2] for r in group)
+   group=[];length=0
+  group.append([a,b,w]);length+=len(w)+1
+ if group:yield group[0][0],group[-1][1],' '.join(r[2] for r in group)
+def srt(p,rows):
+ def tm(t):
+  ms=round(1000*t)
+  return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}'
+ p.write_text('\n\n'.join(str(i+1)+'\n'+tm(a)+' --> '+tm(b)+'\n'+str(t).replace('-->','→').replace('<','‹').replace('>','›') for i,(a,b,t) in enumerate(rows))+'\n','utf8')
+def speak(txt,path):
+ check(1<len(txt)<=900 and not txt.startswith('-') and '\0' not in txt,'Onbruikbare verteltekst.')
+ cmd([next((S/'Pocket').glob('*/pocket-tts.exe')),'generate','--quiet','--language','dutch_24l','--text',txt,'--output-path',path],80)
+ y=lees(path,140)
+ check(y.astype('float32').std()>30,'Stem te stil.')
+ return y
+def podcast(x,rows):
+ # Alleen het stille midden van pauzes inkorten. Woorden worden nooit stilzwijgend geschrapt.
+ level=np.sqrt(np.mean(np.square(x[:len(x)//320*320].reshape(-1,320).astype('float32')),axis=1))
+ quiet=level<max(30,min(140,np.percentile(level,88)*.05))
+ for a,b,w,p in rows:
+  if b-a<1.6:quiet[round(a*50):round(b*50)]=False
+ borders=np.flatnonzero(np.diff(np.r_[False,quiet,False])).reshape(-1,2)
+ cuts=[(int((a+9)*320),int((b-9)*320)) for a,b in borders if b-a>50]
+ seq=[];pos=0
+ for a,b in cuts:
+  part=x[pos:a].copy();k=min(len(part),130)
+  if k:part[-k:]=(part[-k:]*np.linspace(1,0,k)).astype('int16')
+  seq.append(part);pos=b
+ seq.append(x[pos:])
+ y=np.concatenate(seq)
+ check(len(y)>RATE*.3,'Te weinig spraak over na stiltecontrole.')
+ def adjust(t):
+  return round(t-sum(max(0,min(t,b/RATE)-a/RATE)for a,b in cuts),3)
+ new=[[adjust(a),adjust(b),w,c] for a,b,w,c in rows]
+ tips=[]
+ for i,(a,b,w,c)in enumerate(rows):
+  k=w.lower().strip('.,!?')
+  if k in ('uh','uhm','eh','ehm','um','hmm','uhh','euh') or i and k==rows[i-1][2].lower().strip('.,!?'):
+   tips.append([a,b,w])
+ js(W/'montage.json',dict(ingekort=[[a/RATE,b/RATE]for a,b in cuts],mogelijke_herhalingen_en_stopwoorden=tips))
+ srt(W/'Podcast.srt',groepen(new))
+ return y,cuts
+

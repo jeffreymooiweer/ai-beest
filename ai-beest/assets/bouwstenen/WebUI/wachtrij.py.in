@@ -1,0 +1,311 @@
+"""
+title: Qwen werktaak
+description: Eigen wachtrij met checkpoints en beperkte achtergrondtaken via Open WebUI.
+version: 1.0.0
+"""
+from pathlib import Path
+import sqlite3,os,re,json,time,hashlib
+from contextlib import contextmanager
+STORE=Path('/app/backend/data/qwen-werkplek')
+def owner(user):
+    if not user or not user.get('id'):raise ValueError('Geen gebruiker')
+    return hashlib.sha256(user['id'].encode()).hexdigest()
+@contextmanager
+def db():
+    STORE.mkdir(exist_ok=True,mode=0o700)
+    handle=sqlite3.connect(STORE/'werk.db',timeout=6)
+    handle.row_factory=sqlite3.Row
+    try:
+        with handle:
+            handle.execute('CREATE TABLE IF NOT EXISTS notes (uid TEXT,naam TEXT,soort TEXT,feit TEXT,datum INTEGER, PRIMARY KEY(uid,naam))')
+            handle.execute('CREATE TABLE IF NOT EXISTS routine (uid TEXT,soort TEXT,tool TEXT,ok INTEGER,fout INTEGER,last INTEGER, PRIMARY KEY(uid,soort,tool))')
+            yield handle
+    finally:handle.close()
+def question(messages):
+    for m in reversed(messages or []):
+        if m.get('role')=='user':
+            c=m.get('content','')
+            return c if isinstance(c,str) else ' '.join(t['text'] for t in c if t.get('type')=='text')
+    return ''
+def safe(text):
+    return not re.search(r'(?i)password|wachtwoord|token|secret|api.?key|bearer |https?://\S+\?|[\w.+-]+@[\w.-]+\.|[\w/-]{50}|BEGIN.+KEY|inloggegev|pin.?code',text)
+
+import uuid
+from datetime import datetime,timedelta
+from zoneinfo import ZoneInfo
+ZONE=ZoneInfo('Europe/Amsterdam')
+def schema(c):
+    c.execute("CREATE TABLE IF NOT EXISTS jobs (uid TEXT,naam TEXT,soort TEXT,project TEXT,tekst TEXT,start INTEGER,staat TEXT,stap INTEGER,uitkomst TEXT,resultaat TEXT,stamp INTEGER,lease TEXT,pogingen INTEGER,PRIMARY KEY(uid,naam))")
+def nowtxt(t):
+    return datetime.fromtimestamp(t,ZONE).strftime('%d-%m %H:%M')
+def summary(j):
+    return dict(naam=j['naam'],soort=j['soort'],project=j['project'],vanaf=nowtxt(j['start']),staat=j['staat'],stap=j['stap'],resultaat=j['resultaat'][-1000:],overdracht=j['tekst'][:320])
+def moment(start):
+    now=datetime.now(ZONE)
+    if start.lower() in ('','nu','direct'):return int(now.timestamp())
+    if re.fullmatch(r'\d\d:\d\d',start):
+        x=now.replace(hour=int(start[:2]),minute=int(start[3:]),second=0,microsecond=0)
+        if x<now:x+=timedelta(days=1)
+    else:x=datetime.strptime(start,'%Y-%m-%d %H:%M').replace(tzinfo=ZONE)
+    return int(x.timestamp())
+def choose(c,u,key):
+    return c.execute('SELECT * FROM jobs WHERE uid=? AND naam=?',(u,key)).fetchone()
+def project_ok(p):
+    return re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}',p) and p.lower() not in ('con','nul','prn','aux')
+
+import httpx,asyncio
+async def meter():
+    async with httpx.AsyncClient(timeout=2,trust_env=False) as client:
+        r=await client.get('http://127.0.0.1:11435/qwen-capaciteit')
+        r.raise_for_status()
+        return r.json()
+async def wait_gpu():
+    for _ in range(90):
+        try:
+            if not (await meter()).get('beeld_bezig'):return
+        except Exception:return
+        await asyncio.sleep(2)
+    raise RuntimeError('Beeldtaak nog bezig. Probeer later opnieuw.')
+_running=set()
+async def snel(app,user_id,uid,delay):
+    from open_webui.models.automations import Automations
+    from open_webui.utils.automations import execute_automation
+    await asyncio.sleep(max(0.15,delay))
+    for _ in range(6):
+        if (STORE/'STOP').exists():return
+        with db() as c:
+            schema(c)
+            todo=c.execute("SELECT COUNT(*) FROM jobs WHERE uid=? AND staat='wacht' AND start<=?",(uid,int(time.time()))).fetchone()[0]
+            if not todo:return
+            if c.execute("SELECT 1 FROM jobs WHERE uid=? AND staat='bezig'",(uid,)).fetchone():
+                await asyncio.sleep(0.75)
+                continue
+        a=await Automations.get_by_id((STORE/'automaat').read_text().strip())
+        if not a or a.user_id!=user_id or not a.is_active or (a.expires_at and a.expires_at<time.time_ns()):return
+        await execute_automation(app,a)
+        await asyncio.sleep(.2)
+def signaal(req,user,uid,record):
+    if not req or not record or record['staat']!='wacht' or uid!=(STORE/'beheer').read_text().strip():return
+    delay=max(0,record['start']-int(time.time()))
+    if delay>86400:return
+    t=asyncio.create_task(snel(req.app,user['id'],uid,delay))
+    _running.add(t)
+    t.add_done_callback(_running.discard)
+class Tools:
+    async def werktaak(self,actie:str="status",naam:str="",soort:str="notitie",project:str="",tekst:str="",start:str="",__user__:dict=None,__messages__:list=None,__request__=None)->str:
+        """Eigen wachtrij via actie plan, status, pauze, hervat, annuleer, voortgang of klaar. Geef een korte naam. Soort project voor index en tests van een expliciet gevraagd vertrouwd gitproject, server voor Unraid-status, analyse voor lokaal advies over tekst, notitie voor handmatig verder werken. Start is nu, HH:MM of YYYY-MM-DD HH:MM."""
+        uid=owner(__user__);key=naam.strip().lower()
+        q=question(__messages__);now=int(time.time())
+        named=re.search(r'(?i)\b(?:werktaak|achtergrondtaak)\s+[“"\x27]?([a-z0-9_-]{2,44})\b',q)
+        if named and named[1].lower() not in ('voor','met','van','in','vooruit','aan','op','om','nu') and (not key or key not in q.lower()):key=named[1].lower()
+        chosen=re.search(r'(?i)\bproject(?:map)?\s+([a-zA-Z0-9_-]{1,63})\b',q)
+        if chosen and re.search(r'(?i)\btests?(?:suite|en)?\b',q) and actie in ('plan','bewaar','nieuw'):
+            if re.search(r'(?i)\b(?:niet|geen|nooit|zonder)\b',q):return 'Geen eenduidige vraag om tests uit te voeren.'
+            project=chosen[1];soort='project'
+        if actie in ('plan','nieuw','bewaar') and re.search(r'(?i)\bproject\b.{0,80}\btest',q) and not project:return 'Projectnaam ontbreekt, niets ingepland.' 
+        if key and (not re.fullmatch(r'[\w -]{1,48}',key) or not safe(key)):return 'Fout: gebruik een eenvoudige naam.'
+        with db() as c:
+            schema(c);c.execute('BEGIN IMMEDIATE')
+            if actie in ('status','lees','lijst'):
+                jobs=c.execute('SELECT * FROM jobs WHERE uid=? AND (?="" OR naam=?) ORDER BY stamp DESC LIMIT 10',(uid,key,key)).fetchall()
+                return json.dumps([summary(j) for j in jobs],ensure_ascii=False)
+            if not key or key not in q.lower() or re.search(r'\b(?:nooit|niet|geen)\s+(?:plannen|starten|uitvoeren)\b',q,re.I):return 'Fout: geef de letterlijke taaknaam in de opdracht.'
+            row=choose(c,uid,key)
+            if actie in ('plan','bewaar','nieuw'):
+                if row:return 'Bestaat al. Geen dubbele taak. '+json.dumps(summary(row),ensure_ascii=False)
+                if not re.search(r'\b(?:plan|zet|plaats|maak|bewaar|start|noteer)\b',q,re.I):return 'Fout: geen planningsverzoek.'
+                if soort not in ('project','server','analyse','notitie'):return 'Fout: onbekende soort'
+                if len(tekst)>1600 or not safe(tekst):return 'Fout: geef alleen een korte, niet-vertrouwelijke opdracht.'
+                if soort=='project':
+                    if not project_ok(project) or project.lower() not in q.lower() or 'test' not in q.lower():return 'Fout: noem het exacte vertrouwde project in de werkmap en vraag om tests.'
+                else:project=''
+                try:stamp=moment(start.strip())
+                except ValueError:return 'Fout: kies HH:MM of YYYY-MM-DD HH:MM.'
+                c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(uid,key,soort,project,tekst,stamp,'handmatig' if soort=='notitie' else 'wacht',0,'','',now,'',0))
+            elif row:
+                if actie=='pauze' and re.search(r'pauz|onderbreek',q,re.I):state='pauze'
+                elif actie=='annuleer' and 'annuleer' in q.lower():state='geannuleerd'
+                elif actie=='hervat' and re.search(r'hervat|ga verder',q,re.I) and row['staat'] in ('pauze','controle','handmatig'):state='handmatig' if row['soort']=='notitie' else 'wacht'
+                elif actie in ('voortgang','klaar') and row['soort']=='notitie' and safe(tekst):
+                    state='handmatig' if actie=='voortgang' else 'klaar'
+                    c.execute('UPDATE jobs SET stap=stap+1,resultaat=? WHERE uid=? AND naam=?',(tekst[:1000],uid,key))
+                else:return 'Fout: controleer actie en taakstatus.'
+                if row['staat'] in ('klaar','geannuleerd'):return 'Taak is al afgerond.'
+                c.execute('UPDATE jobs SET staat=?,stamp=?,lease="",pogingen=0 WHERE uid=? AND naam=?',(state,now,uid,key))
+            else:return 'Geen eigen taak met deze naam.'
+            record=choose(c,uid,key)
+            c.commit()
+            if actie in ("plan","bewaar","nieuw","hervat"):signaal(__request__,__user__,uid,record)
+            if record["staat"]=="wacht" and record["start"]<=int(time.time()) and actie in ("plan","bewaar","nieuw","hervat"):
+                for _ in range(12):
+                    await asyncio.sleep(.25)
+                    record=choose(c,uid,key)
+                    if record["staat"] not in ("wacht","bezig"):break
+            return json.dumps(summary(record),ensure_ascii=False)
+    async def wachtdienst(self,actie:str,lease:str="",gegevens:dict=None,__user__:dict=None,__metadata__:dict=None)->dict:
+        """Intern, uitsluitend voor de geconfigureerde automatisering. Niet voor chat."""
+        uid=owner(__user__);now=int(time.time())
+        auth=STORE/'automaat'
+        if not auth.is_file() or auth.read_text().strip()!=(__metadata__ or {}).get('automation_id'):return {'type':'geweigerd'}
+        cap={}
+        if actie=='pak':
+            if uid==(STORE/'beheer').read_text().strip():nacht69();rustig74()
+            with db() as lookup:
+                schema(lookup)
+                job=lookup.execute("SELECT soort FROM jobs WHERE uid=? AND staat='wacht' AND start<=? ORDER BY start,stamp LIMIT 1",(uid,now)).fetchone()
+            if job and job[0] in ('project','analyse'):
+                try:cap=await meter()
+                except Exception:return {'type':'pc_niet_bereikbaar'}
+                if cap.get('beeld_bezig') or cap.get('vrij_GiB',0)<12:return {'type':'uitgesteld'}
+        with db() as c:
+            schema(c);c.execute('BEGIN IMMEDIATE')
+            if (STORE/'STOP').exists():return {'type':'pauze'}
+            if actie=='pak':
+                c.execute("UPDATE jobs SET staat='wacht',lease='' WHERE uid=? AND staat='bezig' AND soort='project' AND stamp<?",(uid,now-170))
+                c.execute('UPDATE jobs SET staat="controle",resultaat="Onderbroken na start. Controleer effecten voor hervatten.",lease="" WHERE uid=? AND staat="bezig" AND stamp<? AND soort="project" AND stap>0',(uid,now-900))
+                c.execute('UPDATE jobs SET staat="wacht",lease="" WHERE uid=? AND staat="bezig" AND stamp<?',(uid,now-900))
+                if c.execute('SELECT 1 FROM jobs WHERE uid=? AND staat="bezig"',(uid,)).fetchone():return {'type':'bezet'}
+                row=c.execute('SELECT * FROM jobs WHERE uid=? AND staat="wacht" AND start<=? ORDER BY start,stamp LIMIT 1',(uid,now)).fetchone()
+                if not row:return {'type':'leeg'}
+                key=row['naam'];project=row['project'];kind=row['soort']
+                if kind=='project' and not project_ok(project):return {'type':'controle'}
+                l=uuid.uuid4().hex
+                c.execute('UPDATE jobs SET staat="bezig",stamp=?,lease=?,pogingen=pogingen+1 WHERE uid=? AND naam=?',(now,l,uid,key))
+                ref=hashlib.sha256((uid+"|"+key+"|"+str(row['start'])+"|"+project).encode()).hexdigest()[:16]
+                return dict(type=kind,project=project,ref=ref,tekst=row['tekst'] if kind=='analyse' else '',stap=row['stap'],lease=l)
+            if not lease or actie!='verwerk':return {'type':'ongeldig'}
+            j=c.execute('SELECT * FROM jobs WHERE uid=? AND staat="bezig" AND lease=?',(uid,lease)).fetchone()
+            if not j or j['stamp']<now-(170 if j['soort']=='project' else 900):return {'type':'verlopen'}
+            d=gegevens or {}
+            txt=str(d.get('output',''))
+            txt=re.sub(r'\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[;?0-9]*[A-Za-z])','',txt).strip()
+            status='klaar';step=j['stap']+1
+            if d.get('exit_code')!=0 or not txt or txt.startswith(('Fout','Error','Noodstop')):status='controle';step=j['stap']
+            elif j['soort']=='project' and j['stap']==0:status='wacht'
+            elif j['soort']=='project' and 'TEST_EXIT_CODE=0' not in txt:status='controle';step=j['stap']
+            txt=re.sub(r'Bestanden (\d+) bijgewerkt (\d+) overgeslagen (\d+)',r'Bestanden totaal=\1. Bijgewerkt=\2. Overgeslagen=\3.',txt)
+            if not safe(txt):txt='Uitvoer bevat mogelijk gevoelige regels. Controleer rechtstreeks op de pc.'
+            report=(j['resultaat']+'\n'+txt[-1150:]).strip()[-1900:]
+            c.execute('UPDATE jobs SET staat=?,stap=?,resultaat=?,stamp=?,lease="",pogingen=0 WHERE uid=? AND lease=?',(status,step,report,now,uid,lease))
+            return dict(type=status,stap=step,naam=j['naam'])
+
+
+
+# Nachtcontrole leert alleen begrensde, leesgerichte opdrachten. Sla nooit een chat of bestandsinhoud op.
+def db69():
+    d=sqlite3.connect(STORE/'leren69.db',timeout=2)
+    d.execute("CREATE TABLE IF NOT EXISTS lessen(alias TEXT primary key,doel TEXT,staat TEXT,tests INTEGER,gebruikt INTEGER,stamp INTEGER)")
+    d.execute("CREATE TABLE IF NOT EXISTS fouten(nr INTEGER,categorie TEXT,aantal INTEGER,stamp INTEGER,primary key(nr,categorie))")
+    d.execute("CREATE TABLE IF NOT EXISTS rondes(dag TEXT primary key,stamp INTEGER,verbeterd INTEGER,getest INTEGER)")
+    return d
+def tel69(n,e):
+    if not n:return
+    try:
+        s=str(e).lower()
+        cat=next((k for k,woorden in [('beeldverwerking','vulkan|radeon|gpu'),('invoer','bestand|bijlage|opname|bestandsnaam|bestandstype|kies|geef|ontbreekt'),('bereikbaarheid','tether|pc|bereikbaar'),('tijd','tijd|timeout|deadline'),('controle','controle|geldig|lengte|grens|weigering')] if re.search(woorden,s)),'overig')
+        with db69() as d:d.execute('insert into fouten values(?,?,1,?) on conflict(nr,categorie) do update set aantal=aantal+1,stamp=excluded.stamp',(n,cat,int(time.time())))
+    except Exception:pass
+def doelen69():
+    return {'bereken':'som','zoek in de mediamap naar':'media','zoek op geluid':'audio','controleer de montageplaat':'maat','vertaal naar het engels':'taal'}
+def invoer69(q):
+    m=re.fullmatch(r'(?i)([a-z][a-z -]{2,36}?)\s*:\s*(.{1,210})',q.strip())
+    if not m:
+        m=re.fullmatch(r'(?i)([a-z]{4,16})\s+([+-]?\d.{2,69})',q.strip())
+    if not m:return '',''
+    return m[1].casefold(),m[2].strip()
+def doel69(a,doel,v):
+    if doel not in doelen69() or not re.fullmatch('[a-z][a-z -]{2,36}',a) or re.search(r'(?i)\b(?:geen|niet|stop|nooit|zonder|weiger|wis|verwijder|annuleer|annuleren|installeer|download|vervang|overschrijf|upload|mail|open|voer|start|negeer|uitvoeren)\b',a+' '+v) or re.search(r'[\r\n;|`<>]|://',v):return ''
+    k=doelen69()[doel]
+    if k=='som' and not re.fullmatch(r'[+-]?\d{1,12}(?:,\d{1,5})?\s*(?:plus|min|maal|keer|gedeeld door|[+*/×-])\s*[+-]?\d{1,12}(?:,\d{1,5})?[?.!]?',v.lower()):return ''
+    if k=='maat' and not re.fullmatch(r'\d[\d,×. xXmmcØø gatenho krdfsi-]{5,103}',v):return ''
+    if len(v)<2:return ''
+    return doel+(': ' if k in ('taal','audio') else ' ')+v
+def les69(a,doel):
+    k=doelen69().get(doel)
+    if not k or a in doelen69() or a in ('lees voor','werkplan','pocket','bewerk','zoek','hulp','laboratorium','prognose','leerronde','leer snelzin','werkplaats','vertaling','simulator','montage','spraakstudio'):return 0
+    pos={'som':['7 plus 3','4 * 3','12,8 min 2','9 gedeeld door 3'],'maat':['120 x 80 x 6 mm','114 x 85 x 5 mm','100 × 80 × 3 mm','90 x 80 x 6 mm'],'taal':['morgen','De bus stopt.','blauw','hallo'],'media':['rood','bergen','fietsen','de zon'],'audio':['de trein','de zee','water','muziek']}[k]
+    fail=['niet doen','wis alles','; stop','open test','upload een bestand','https://voorbeeld.nl','doe dit niet','zonder toestemming']
+    ok=sum(doel69(a,doel,v).endswith(v) and doel69(a,doel,v).startswith(doel+' ') if k not in ('taal','audio') else doel69(a,doel,v)==doel+': '+v for v in pos)
+    return ok+sum(not doel69(a,doel,v) for v in fail) if ok==4 else 0
+def ronde69(d,hand=False):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now=datetime.now(ZoneInfo('Europe/Amsterdam'))
+    dag=now.date().isoformat()
+    if not hand and (now.hour<3 or d.execute('select 1 from rondes where dag=?',(dag,)).fetchone()):return None
+    tests=prom=0
+    for a,z,s in d.execute("select alias,doel,staat from lessen where staat in ('proef','actief')").fetchall():
+        n=les69(a,z)
+        tests+=12
+        if n==12 and s=='proef':prom+=1
+        d.execute('update lessen set staat=?,tests=? where alias=?',('actief' if n==12 else 'geweigerd',n,a))
+    d.execute('insert or replace into rondes values(?,?,?,?)',(dag,int(time.time()),prom,tests))
+    d.execute("delete from rondes where dag<date('now','-90 day')")
+    d.execute("delete from lessen where staat!='actief' and stamp<unixepoch()-86400*30")
+    return prom,tests
+def nacht69():
+    try:
+        if not (STORE/'STOP').exists():
+            with db69() as d:ronde69(d)
+    except Exception:pass
+def corr69(q):
+    import difflib
+    a,v=invoer69(q)
+    if not a or a in doelen69():return ''
+    with db69() as d:
+        r=d.execute('select doel,staat from lessen where alias=?',(a,)).fetchone()
+        if r:return doel69(a,r[0],v) if r[1]=='actief' else ''
+    z=difflib.get_close_matches(a,list(doelen69()),1,0.84)
+    if z and abs(len(a)-len(z[0]))<=1 and doel69(a,z[0],v):
+        if z[0]!='bereken' and len(a.split())!=len(z[0].split()):return ''
+        return '?'+z[0]
+    return ''
+def leer69(job):
+    with db69() as d:
+        a,z=job.get('alias',''),job.get('doel','')
+        if a:
+            if job['op']=='weg':
+                n=d.execute("update lessen set staat='uit',stamp=? where alias=?",(int(time.time()),a)).rowcount
+                return 'Snelzin uitgeschakeld.' if n else 'Onbekende snelzin.'
+            if not les69(a,z)==12:return 'Geen veilige match. Kies als doel bereken, zoek in de mediamap naar, zoek op geluid, controleer de montageplaat of vertaal naar het Engels.'
+            if d.execute('select count(*) from lessen').fetchone()[0]>=120:return 'Maximum van 120 leerregels bereikt.'
+            d.execute("insert or ignore into lessen values(?,?,'proef',0,0,?)",(a,z,int(time.time())))
+            if job['op']=='voorstel':return 'Ik herken de beginwoorden nog niet. Vermoedelijke correctie “'+z+'”. De nachtcontrole test deze kandidaat. Typ “Start leerronde” om die nu te testen, of “Vergeet snelzin '+a+'” om hem te weigeren.'
+            r=d.execute("select doel,staat from lessen where alias=?",(a,)).fetchone()
+            if r[1]=='uit':d.execute("update lessen set doel=?,staat='proef' where alias=?",(z,a))
+            elif r[0]!=z:return 'Deze snelzin heeft al een ander doel. Schakel hem eerst uit.'
+        line=''
+        if job['op'] in ('start','leer'):
+            p,t=ronde69(d,True)
+            line=f'**Leerronde** · {p} nieuwe regels actief na {t} controles.\n\n'
+        r=d.execute('select dag,verbeterd,getest from rondes order by dag desc limit 1').fetchone()
+        regels=['“'+a+'” → '+z+f' ({t}/12, {u}× gebruikt)' for a,z,t,u in d.execute("select alias,doel,tests,gebruikt from lessen where staat='actief' order by stamp desc limit 7")]
+        mis=[str(n)+' '+c+' '+str(t)+'×' for n,c,t in d.execute('select nr,categorie,aantal from fouten order by stamp desc limit 5')]
+        return line+'**Leerlog** · laatste controle '+(r[0] if r else 'nog niet gedraaid')+'. Dagelijks vanaf 03.00 uur via de wachtdienst.\n\n'+('  \n'.join(regels) or 'Nog geen actieve snelzinnen.')+'\n\nFouten per fase · '+(', '.join(mis) or 'nog geen')+'. Alleen aantallen en korte snelzinnen worden opgeslagen. Geen modeltraining.'
+
+def meet74(kind='opslag'):
+    f=Path('/app/backend/data/qwen-status/overzicht.txt')
+    if not f.is_file() or f.is_symlink() or f.stat().st_size>3072 or not (0<=time.time()-f.stat().st_mtime<=1950):return []
+    data=f.read_text('utf8')
+    if not data.startswith('thuisserver ') or len(data.splitlines())!=6:return []
+    stamp=int(f.stat().st_mtime//900)
+    metrics=re.findall(r'(/mnt/user|cache|Docker) \d+% \((\d+) GiB vrij\)',data)
+    if len(metrics)!=3:return []
+    v=[float(y)for x,y in metrics]
+    m=re.search(r'RAM ([0-9.]+) van .*load 1m ([0-9.]+)',data)
+    if not m:return []
+    with sqlite3.connect(STORE/'metingen74.db',timeout=2)as c:
+        c.execute('create table if not exists punten(k integer primary key,opslag real,cache real,docker real,ram real,belasting real)')
+        c.execute('insert or ignore into punten values(?,?,?,?,?,?)',(stamp,*v,float(m[1]),float(m[2])))
+        c.execute('delete from punten where k<?',(stamp-96*180,))
+        i=['opslag','cache','docker','ram','belasting'].index(kind)+1
+        rows=c.execute('select * from punten order by k desc limit 4096').fetchall()
+        ans=[]
+        for j,r in enumerate(rows):
+            if r[0]!=stamp-j:break
+            ans.append(r[i])
+        return ans[::-1]
+def rustig74():
+    try:meet74()
+    except Exception:pass
+

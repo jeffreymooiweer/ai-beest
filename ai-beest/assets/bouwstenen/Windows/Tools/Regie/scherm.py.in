@@ -1,0 +1,29 @@
+from regie import *
+def localform(v):
+ import msvcrt
+ p=safe(directory('Uitvoer/Controles')/'scherm.lock')
+ with p.open('a+b') as handle:
+  handle.seek(0)
+  try:msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+  except OSError:raise ValueError('Schermopdracht bezig. Gestopt voor de invoer.')
+  try:
+   key=v['ref'];check(re.fullmatch('[a-f0-9]{16}',key),'Ongeldige referentie.')
+   target=safe(p.parent/(key+'.json'))
+   if target.is_file():return json.loads(target.read_text(encoding='utf-8'))
+   marker=safe(p.parent/(key+'.begin'))
+   with marker.open('x')as file:file.write(str(time.time()))
+   result=execute(v)
+   marker.unlink()
+   return result
+  finally:msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
+def execute(v):
+ p=safe(ROOT/'Formulieren'/v['file'])
+ check(p.parent==ROOT/'Formulieren' and p.is_file(),'Formulier niet in Formulieren.')
+ check(len(v['write'])<=100 and not re.search(r'[\r\n\x00-\x1f]',v['write']),'Korte tekst op één regel nodig.')
+ opts={k:v[k] for k in ('file','field','btn','write','width','scale')}
+ o=js('formulier.mjs',base64.urlsafe_b64encode(json.dumps(opts).encode()).decode(),timeout=32)
+ directory('Uitvoer/Controles')
+ key=v['ref'];check(re.fullmatch('[a-f0-9]{16}',key),'Ongeldige referentie.')
+ with safe(ROOT/'Uitvoer'/'Controles'/(key+'.json')).open('x',encoding='utf-8') as f:json.dump(o,f,ensure_ascii=False)
+ return o
+actions={'formulier':localform}

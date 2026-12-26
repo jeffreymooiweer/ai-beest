@@ -1,0 +1,52 @@
+from lab import *
+import tempfile
+def start(v):
+ k=v['nr'];t=v['text'].strip()
+ check(2<=len(t)<=640 and not re.search(r'(?i)[\x00]|<\s*(lora|lyco|embedding)\s*:',t),'Kies een korte, gewone beeldopdracht.')
+ name='Boogu' if k==78 else 'Krea'
+ weights=S.parent/'weights'
+ with tempfile.TemporaryDirectory(dir=D) as tmp:
+  dest=Path(tmp)/'uit.png'
+  opts=dict(prompt=t,seed=42177,output_path='uit.png')
+  if k==78:
+   src=bron(v['src'],IEXT)
+   with Image.open(src) as z:
+    from PIL import ImageOps
+    check(z.width*z.height<=36*1024**2 and min(z.size)>=128 and max(z.size)<=min(z.size)*3,'Kies een afbeelding van maximaal 36 megapixels met een gewone beeldverhouding.')
+    inp=ImageOps.exif_transpose(z).convert('RGB')
+    w,h=[max(256,round(p*min(1,768/max(inp.size))/32)*32) for p in inp.size]
+    inp.resize((w,h),Image.Resampling.LANCZOS).save(Path(tmp)/'bron.png')
+   opts.update(reference_0_path='bron.png',model_path=D/'78/boogu-edit-dit-Q4_0.gguf',text_path=weights/'Qwen3VL-8B-Instruct-Q4_K_M.gguf',vision_path=S.parent/'Proef52/modellen/qwen/mmproj-Qwen3VL-8B-Instruct-F16.gguf',vae_path=S/'modellen/flux1.safetensors')
+  elif k==83:
+   opts.update(width=1024,height=1024,model_path=D/'83/TURBO/Krea-2-Turbo-Q4_K_M.gguf',text_path=D/'83/Qwen3VL-4B-Instruct-Q4_K_M.gguf',vae_path=D/'83/split_files/vae/wan_2.1_vae.safetensors')
+  else:raise ValueError('Dit model is niet actief.')
+  args=[S.parent/'sd/sd-cli.exe','-M','dgl','--script',B/(name+'.dgl'),'--disable-image-metadata','--conv-direct','off','--attn-type','off']
+  if k==78:args.extend(['--backend','te=cpu,diffusion=vulkan0,vae=vulkan0'])
+  for key,val in opts.items():
+   if isinstance(val,Path):check(val.is_file(),'Ontbrekend modelbestand.');val=val.as_posix()
+   args+=['--dgl-arg',key+'='+str(val)]
+  if k==78:
+   (Path(tmp)/'prompt.txt').write_text(t,'utf8')
+   args=[args[0],'--diffusion-model',opts['model_path'],'--llm',opts['text_path'],'--llm_vision',opts['vision_path'],'--vae',opts['vae_path'],'-r','bron.png','--prompt-file','prompt.txt','--params-backend','te=cpu,vae=cpu','--disable-image-metadata','--conv-direct','off','--attn-type','off','-W',str(w),'-H',str(h),'--steps','20','--cfg-scale','7','-s','42177','-o','uit.png']
+  if k==83:
+   (Path(tmp)/'prompt.txt').write_text(t,'utf8')
+   args=[args[0],'--diffusion-model',opts['model_path'],'--llm',opts['text_path'],'--vae',opts['vae_path'],'--prompt-file','prompt.txt','--params-backend','te=cpu,vae=cpu','--disable-image-metadata','--conv-direct','off','--attn-type','off','-W','1024','-H','1024','--steps','8','--cfg-scale','1.0','-s','42177','-o','uit.png']
+  tic=time.monotonic()
+  with (D/(name+'.log')).open('wb') as out:
+   p=subprocess.run(args,cwd=tmp,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,timeout=430,creationflags=subprocess.CREATE_NO_WINDOW)
+  print(p.returncode,file=open(D/(name+'.code'),'w'))
+  elapsed=round(time.monotonic()-tic,2)
+  log=(D/(name+'.log')).read_text('utf8','replace')
+  check(p.returncode==0 and dest.exists(),name+' kon de bewerking niet afronden. De bron is behouden.')
+  check('AMD Radeon RX 7800 XT' in log,'Geen Radeon bevestigd.')
+  if k==83:
+   gate=subprocess.run([D/'stem/Scripts/python.exe','-I',B/'filter83.py',dest],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=100,creationflags=subprocess.CREATE_NO_WINDOW,cwd=B)
+   check(gate.returncode==0 and gate.stdout.strip()==b'DOOR83','De beeldcontrole van Krea heeft de afbeelding tegengehouden.')
+  im=Image.open(dest).convert('RGB');check(np.std(np.asarray(im,dtype='float32'))>2,'Het resultaat is vrijwel egaal.')
+  f=O/(name+'-'+ID+'.png');im.save(f)
+  js(W/'meetgegevens.json',dict(naam=name,breedte=im.width,hoogte=im.height,seconden=elapsed,seed=42177,sha256=sha(f)))
+  shutil.copyfile(f,W/f.name)
+  return dict(text=f'{name} · {im.width} × {im.height} · {elapsed} s met de Radeon. AI-beeld. Controleer het resultaat hieronder.',file=f.name,sha=sha(f))
+
+
+

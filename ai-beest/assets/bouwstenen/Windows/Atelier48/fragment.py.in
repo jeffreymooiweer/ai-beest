@@ -1,0 +1,122 @@
+from pathlib import Path
+import tempfile,sys,os,re,zipfile,io,json,hashlib,warnings,contextlib
+B=Path(__file__).resolve().parent
+M=B/'modellen'/'wemm'
+APP=Path(r'__APP_WIN__')
+ROOT=Path(r'__WERK_WIN__\Atelier')
+sys.path.insert(0,str(B/'video'))
+os.environ.update(HF_HOME=str(B/'cache'),HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',HF_HUB_DISABLE_PROGRESS_BARS='1',TOKENIZERS_PARALLELISM='false')
+warnings.simplefilter('ignore',DeprecationWarning)
+import numpy as np,av
+def check(ok,why):
+ if not ok:raise ValueError(why)
+def local(f):
+ check(re.fullmatch(r'[\w -][\w .-]{0,100}\.mp4',f,re.I) and '..' not in f,'Gebruik enkel een MP4-bestandsnaam uit Atelier.')
+ file=ROOT/f
+ check(file.is_file() and file.resolve()==file and ROOT==ROOT.resolve() and 0<file.stat().st_size<=512000000,'Kies een gewoon MP4-bestand in Atelier tot 512 MB.')
+ return file
+def readclip(path,t):
+ options={'protocol_whitelist':'file','format_whitelist':'mov','enable_drefs':'0','use_absolute_path':'0'}
+ def open_media():return av.open(str(path),mode='r',format='mov',options=options)
+ with open_media() as movie:
+  check(movie.streams.video,'Geen videospoor.')
+  vs=movie.streams.video[0]
+  sec=(vs.duration*float(vs.time_base) if vs.duration else (movie.duration or 0)/av.time_base)
+  check(1<=sec-t and 0<vs.width*vs.height<=9500000,'Kies een video tot 4K met minstens één seconde vanaf het startpunt.')
+  duration=min(sec-t,8.0)
+  t0=(movie.start_time or 0)/av.time_base
+  start=t0+t
+  end=start+duration
+  if t:movie.seek(int(start*av.time_base),backward=True)
+  n=max(4,min(8,round(duration)))
+  targets=start+duration*(.5+np.arange(n))/n
+  frames=[]
+  for j,frame in enumerate(movie.decode(vs)):
+   check(j<=1750 and frame.width*frame.height<=9500000,'Onbruikbaar videobeeld of te veel frames.')
+   if frame.time is None:continue
+   if frame.time>end+.18:break
+   if frame.time<targets[len(frames)]-.03:continue
+   im=frame.to_image()
+   im.thumbnail((640,640))
+   while len(frames)<n and frame.time>=targets[len(frames)]-.03:
+    frames.append(im)
+   if len(frames)==n:break
+  check(len(frames)>=n-1,'Te weinig beelden met betrouwbare tijden gevonden.')
+  if len(frames)<n:frames.append(frames[-1])
+ audio=np.zeros(int(round(duration*16000)),np.float32)
+ with open_media() as movie:
+  if movie.streams.audio:
+   stream=movie.streams.audio[0]
+   if t:movie.seek(int(start*av.time_base),backward=True)
+   res=av.AudioResampler(format='flt',layout='mono',rate=16000)
+   for j,frame in enumerate(movie.decode(stream)):
+    check(j<=6000,'Te veel audioblokken.')
+    if frame.time is None:continue
+    if frame.time>=end:break
+    for new in res.resample(frame):
+     if new.time is None:continue
+     k=round((new.time-start)*16000);a=new.to_ndarray().reshape(-1)
+     r=min(len(audio),k+len(a))
+     if r>max(0,k):audio[max(0,k):r]=a[max(0,-k):r-k]
+ np.nan_to_num(audio,copy=False)
+ np.clip(audio,-1,1,out=audio)
+ blocks=audio[:len(audio)//1600*1600].reshape(-1,1600)
+ amp=np.sqrt(np.mean(blocks**2,axis=-1))
+ active=np.where(amp>=max(.006,.1*amp.max()))[0]
+ focus=None
+ if len(active)>=2:
+  l,r=active[0]/10,(active[-1]+1)/10
+  idx=np.where((targets-start>=l-.12)&(targets-start<=r+.12))[0]
+  if len(idx):focus=(float(l),float(r),[frames[x] for x in idx])
+ return frames,audio,focus,duration
+def init():
+ global proc,net,torch
+ check(B==APP/'Atelier48' and M.resolve()==M,'Onjuiste installatie.')
+ known=json.loads((B/'wemm.json').read_text('utf8'))
+ for f in M.iterdir():
+  check(f.name in known and f.is_file() and f.resolve()==f and f.stat().st_size==known[f.name]['size'],'Modelbestand wijkt af.')
+  if f.suffix!='.safetensors':check(hashlib.sha256(f.read_bytes()).hexdigest()==known[f.name]['sha'],'Broncode niet herkend.')
+ check(len(known)==len(list(M.iterdir())),'Onvolledige installatie.')
+ import torch
+ torch.set_num_threads(5)
+ from transformers import AutoModelForImageTextToText,AutoProcessor
+ proc=AutoProcessor.from_pretrained(str(M),trust_remote_code=True,local_files_only=True)
+ net=AutoModelForImageTextToText.from_pretrained(str(M),trust_remote_code=True,dtype=torch.float32,local_files_only=True).float().eval()
+def single(media,prompt,n):
+ inputs=proc.apply_chat_template([dict(role='user',content=[media,dict(type='text',text=prompt)])],tokenize=True,return_dict=True,return_tensors='pt',add_generation_prompt=True,enable_thinking=False).to(device=net.device,dtype=net.dtype)
+ with torch.inference_mode():x=net.generate(**inputs,max_new_tokens=n,do_sample=False)
+ z=proc.tokenizer.decode(x[0,inputs.input_ids.shape[1]:],skip_special_tokens=True)
+ return ' '.join(z.split())[:400]
+def inspect_clip(path,start):
+ old=path.stat()
+ frames,audio,focus,sec=readclip(path,start)
+ check(old.st_mtime_ns==path.stat().st_mtime_ns and old.st_size==path.stat().st_size,'Video tussentijds gewijzigd.')
+ spoken=''
+ if focus:
+  l,r,images=focus
+  spoken=single(dict(type='audio',audio=(audio,16000)),'Transcribe the audio clip verbatim in Dutch. Only return the speech in its original language. If there is no speech, return a dash.',80)
+ else:l,r,images=0,sec,frames
+ n=len(images)
+ if n<4:images=[images[int(j*n/4)] for j in range(4)]
+ with tempfile.TemporaryDirectory(dir=B/'cache')as d:
+  name=Path(d)/'beelden.zip'
+  with zipfile.ZipFile(name,'w')as z:
+   for j,im in enumerate(images):
+    buf=io.BytesIO()
+    im.save(buf,'PNG')
+    z.writestr(f'{j:05}.png',buf.getvalue())
+  visual=single(dict(type='video',video=str(name),fps=len(images)/max(.2,r-l),min_frames=4,max_frames=8,total_pixels=262144),'List the main objects in chronological order of appearance in the video. No other comments. Use at most 12 words.',54)
+ return dict(beeld=visual,spraak=spoken,van=round(start+l,1),tot=round(start+r,1),eind=round(start+sec,1),n=n,geluid=bool(focus))
+def main():
+ filename,at=sys.argv[1:]
+ path=local(filename)
+ check(re.fullmatch('[0-9]{1,5}',at),'Gebruik hele seconden.')
+ init()
+ return inspect_clip(path,int(at))
+if __name__=='__main__':
+ try:
+  with contextlib.redirect_stdout(sys.stderr):data=main()
+  print('FILM48='+json.dumps(data,ensure_ascii=True))
+ except ValueError as ex:
+  if str(ex).startswith(('Gebruik','Kies een','Geen videospoor','Onbruikbaar','Te weinig','Te veel','Video tussentijds','Modelbestand','Broncode','Onvolledige')):print('FILM48='+json.dumps(dict(fout=str(ex)[:125])))
+  else:raise

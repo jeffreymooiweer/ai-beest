@@ -1,0 +1,43 @@
+from cli import *
+def start76(v):
+ if v.get('nr')==71 and v.get('vind'):
+  if v['vind']=='geluid':
+   from geluid50 import vraag
+   v['hits']=vraag(dict(actie='zoek',text=v['text']))['text']
+  else:
+   import taken
+   v['hits']=taken.process(dict(job='zoek',text=v['text']))['text']
+ B=APP.parent/'Lab76'
+ p=Path('__MODELLEN__/Lab76/venv/Scripts/python.exe')
+ if v.get('nr') in range(77,85):
+  check(v.get('op') in {77:('arbor','code'),81:('versie',),82:('advies',),83:('maken',),84:('zoek',)}.get(v['nr'],()),'Deze proefroute is afgerond.')
+  B=APP.parent/'Proeven84'
+  p=Path('__MODELLEN__/Proeven84/venv/Scripts/python.exe')
+ if v.get('nr')==69 and v.get('op')=='opnieuw':
+  code=v['code'];check(re.fullmatch('[a-f0-9]{16}',code),'Controleer de projectcode.')
+  f=OUT/('Laborato76-'+code+'.zip')
+  check(f.resolve()==f and f.is_file() and f.stat().st_size<=32*1024*1024,'Geen bijbehorend pakket gevonden.')
+  import zipfile
+  with zipfile.ZipFile(f)as ar:
+   check(sum(b.file_size for b in ar.infolist())<33*1024*1024 and all(Path(n).name==n for n in ar.namelist()),'Pakket gewijzigd.')
+   info=json.loads(ar.read('controle.json'))
+   check(len(info['bestanden'])+1==len(ar.namelist()) and all(hashlib.sha256(ar.read(n)).hexdigest()==h for n,h in info['bestanden'].items()),'Bestandscontrole mislukt.')
+  return dict(text='Teruggehaald uit je eigen uitvoermap. De bestandscontrole is geslaagd.',pakket=f.name,pakketsha=hashlib.sha256(f.read_bytes()).hexdigest())
+ if v.get('nr')==72 and v.get('op')=='speel':
+  proc=subprocess.Popen([p,'-I',B/'spel76.py'],cwd=B,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP)
+  time.sleep(2.5)
+  check(proc.poll() is None,'Er draait mogelijk al een spel. Controleer het venster op de pc.')
+  return dict(text='Gebarensprint gestart op de pc. Druk in het venster op D voor de demo. Alleen C schakelt de camera in of uit. Esc sluit het spel.')
+ d=base64.urlsafe_b64encode(json.dumps(v,ensure_ascii=False).encode()).decode()
+ check(len(d)<28500,'Kies een kortere opdracht.')
+ import contextlib
+ if v.get('nr')==83:
+  gate=subprocess.run([p,'-I',B/'filter83.py','invoer'],input=v['text'].encode('utf8'),stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=155,creationflags=subprocess.CREATE_NO_WINDOW,cwd=B)
+  check(gate.returncode==0 and gate.stdout.strip()==b'DOOR83','Krea heeft de opdracht niet goedgekeurd. Kies bijvoorbeeld een landschap of stilleven.')
+ from taken import render
+ with (render() if (v.get('nr')==73 and v.get('op')=='relay') or v.get('nr') in (78,79,81,82,83) and v.get('op') not in ('basis','basis35','versie','versiebank') else contextlib.nullcontext()):
+  out=run([p,'-I',B/'lab.py',d],wait=510,env={'PYTHONUTF8':'1','OMP_NUM_THREADS':'5','OPENBLAS_NUM_THREADS':'1','MKL_NUM_THREADS':'5','HF_HUB_DISABLE_TELEMETRY':'1'},cwd=B)
+ obj=json.loads(out.split('LAB76RESULT')[-1])
+ check('error' not in obj,obj.get('error'))
+ return obj
+

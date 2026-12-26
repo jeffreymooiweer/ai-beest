@@ -1,0 +1,66 @@
+from lab import *
+def start(v):
+ if v['op']=='speelproef':
+  import spel76
+  return spel76.offline()
+ import cv2,mediapipe as mp
+ vision=mp.tasks.vision
+ f=bron(v['src'],VEXT+' '+IEXT)
+ hand=v['op']=='gebaren'
+ path=D/('gesture_recognizer.task' if hand else 'pose_landmarker_full.task')
+ runner=(vision.GestureRecognizer if hand else vision.PoseLandmarker).create_from_model_path(str(path))
+ lines=([(i,i+1) for i in range(21) if i not in (4,8,12,16,20)]+[(0,5),(5,9),(9,13),(13,17),(17,0)]) if hand else [(11,12),(11,13),(13,15),(12,14),(14,16),(12,24),(24,23),(11,23),(23,25),(25,27),(24,26),(26,28),(27,31),(28,32),(0,7),(0,8),(15,19),(16,20)]
+ frames=[];has=0;names={'Thumb_Up':'spring','Thumb_Down':'buk','Pointing_Up':'omhoog','Victory':'wissel','Closed_Fist':'stop','Open_Palm':'start','ILoveYou':'bonus'}
+ if f.suffix.lower() in VEXT.split():
+  c,n,fps,w,h=video(f);c.release()
+  check(n/fps<=180,'Kies maximaal drie minuten per bewegingsanalyse.')
+  src=sample(f,min(720,round(n/fps*8)+1),720)
+ else:
+  pic=Image.open(f).convert('RGB');pic.thumbnail((1024,1024));src=[(0,pic)]
+ def pts(r):return [[round(float(p.x),5),round(float(p.y),5),round(float(p.z),5)] for p in r]
+ try:
+  for t,pic in src:
+   has+=1;im=mp.Image(image_format=mp.ImageFormat.SRGB,data=np.array(pic))
+   if hand:
+    r=runner.recognize(im)
+    if not r.hand_landmarks:continue
+    co,world=r.hand_landmarks[0],r.hand_world_landmarks[0]
+    act=r.gestures[0][0].category_name if r.gestures and r.gestures[0][0].score>=.55 else 'None'
+   else:
+    r=runner.detect(im)
+    if not r.pose_landmarks:continue
+    co,world=r.pose_landmarks[0],r.pose_world_landmarks[0];act='pose'
+   frames.append(dict(tijd=t,punten=pts(co),wereld=pts(world),gebaar=act,actie=names.get(act,'rust'),breedte=pic.width,hoogte=pic.height))
+ finally:runner.close()
+ check(frames,'Geen '+('hand' if hand else 'volledig lichaam')+' herkend. Probeer helderder beeld met minder bedekking.')
+ js(W/'beweging.json',dict(beelden=frames,lijnen=lines,eenheid='seconden, relatieve beeldpositie en geschatte wereldcoördinaten'))
+ a=frames[len(frames)//2]
+ im=Image.new('RGB',(800,570),'#0c2032');draw=ImageDraw.Draw(im)
+ co=np.array(a['punten'])[:,:2]*[a['breedte'],a['hoogte']]
+ co=(co-(co.min(0)+co.max(0))/2)*450/max(1,np.ptp(co,axis=0).max())+[400,305]
+ for x,y in lines:draw.line([tuple(co[x]),tuple(co[y])],fill='#48ead2',width=6)
+ for x,y in co:draw.ellipse((x-5,y-5,x+5,y+5),fill='#ffb844')
+ acts=list(dict.fromkeys(z['actie'] for z in frames if z['actie']!='rust'))
+ draw.text((24,16),('HAND' if hand else 'HOUDING')+'    /    '+str(len(co))+' punten    /    '+str(a['tijd'])+' s',font=ImageFont.truetype('C:/Windows/Fonts/segoeuib.ttf',22),fill='white')
+ im.save(W/'meetpunten.png')
+ csv='tijd_s,gebaar,actie\n'+''.join(str(p['tijd'])+','+p['gebaar']+','+p['actie']+'\n' for p in frames)
+ (W/'invoer.csv').write_text(csv,'utf8')
+ exe=next(Path('__MODELLEN__/Werkplaats68/blender').glob('*/blender.exe'))
+ cmd([exe,'--factory-startup','-b','--python-exit-code','1','-P',B/'skelet.py','--',W],100)
+ check((W/'Meetpunten.blend').stat().st_size>10000,'Blender gaf geen project terug.')
+ if hand:
+  (W/'Besturing.gd').write_text("""extends Node
+signal gebaar(actie: String)
+var invoer: Array = []
+var klok := 0.0
+func _ready():
+    var f = FileAccess.open(get_script().resource_path.get_base_dir().path_join("beweging.json"), FileAccess.READ)
+    invoer = JSON.parse_string(f.get_as_text())["beelden"]
+func _process(delta):
+    klok += delta
+    while not invoer.is_empty() and invoer[0]["tijd"] <= klok:
+        var stap = invoer.pop_front()
+        gebaar.emit(stap["actie"])
+""",'utf8')
+ return dict(text=f'**MediaPipe** · {len(frames)} van {has} beelden herkend. {len(co)} meetpunten per beeld. '+('Besturing in Godot via het signaal gebaar · '+(', '.join(acts) or 'geen zeker gebaar')+'. ' if hand else '')+'De meetpunten staan in Blender en JSON. De diepte is een schatting.',**savepreview(im))
+

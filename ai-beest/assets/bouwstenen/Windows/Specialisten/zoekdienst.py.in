@@ -1,0 +1,27 @@
+from pathlib import Path
+import json,time,sys,msvcrt,os
+root=Path(__file__).parent.resolve()
+queue=root/'wachtrij'
+sys.path.insert(0,str(root))
+with (queue/'zoeken.lock').open('a+b') as handle:
+ handle.seek(0)
+ try:msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+ except OSError:sys.exit(0)
+ from media import main
+ until=time.monotonic()+145
+ while time.monotonic()<until:
+  for req in sorted(queue.glob('zoek-*.vraag')):
+   if req.resolve()!=req or req.stat().st_size>10000 or time.time()-req.stat().st_mtime>510:
+    req.unlink(missing_ok=True);continue
+   try:
+    v=json.loads(req.read_text('utf8'))
+    req.unlink(missing_ok=True)
+    if v.get('job')not in ('index','zoek'):continue
+    answer={'text':main(v)}
+   except Exception as e:
+    answer={'error':type(e).__name__}
+   tmp=req.with_suffix('.nieuw')
+   tmp.write_text(json.dumps(answer),'utf8')
+   tmp.replace(req.with_suffix('.antwoord'))
+   until=time.monotonic()+145
+  time.sleep(.2)

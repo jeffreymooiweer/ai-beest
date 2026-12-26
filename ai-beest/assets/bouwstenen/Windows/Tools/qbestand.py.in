@@ -1,0 +1,75 @@
+"""Maak afgeleide bestanden, raak de invoer nooit aan. Windows lokale bewerking."""
+import sys, subprocess, os, re, json, csv, io, hashlib, uuid, unicodedata
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent/'Werkpakketten'))
+if len(sys.argv)<3:raise SystemExit('qbestand.cmd excel|word|beeld BRON [maat|grijs|spiegel|draai]')
+kind=sys.argv[1]
+src=Path(sys.argv[2])
+if str(src).startswith(('\\\\','//')):raise SystemExit('Alleen lokale bestanden')
+src=src.resolve(strict=True)
+if not src.is_file() or src.stat().st_size>50000000:raise SystemExit('Gebruik een normaal bestand tot 50 MB.')
+outdir=Path(r'__WERK_WIN__\Uitvoer')
+outdir.mkdir(exist_ok=True)
+if outdir.resolve()!=outdir:raise SystemExit('Geen doorverwijzing.')
+def output(data,ext):
+    p=outdir/(re.sub(r'[^\w .-]','-',src.stem)[:72]+'-'+uuid.uuid4().hex[:8]+'.'+ext)
+    with p.open('xb') as f:f.write(data)
+    if p.read_bytes()!=data:raise SystemExit('Schrijffout')
+    print(json.dumps(dict(pad=str(p),bytes=len(data),controle=report),ensure_ascii=True))
+buf=io.BytesIO()
+if kind=='excel':
+    from openpyxl import Workbook,load_workbook
+    from openpyxl.styles import Font,PatternFill,Alignment
+    from openpyxl.utils import get_column_letter
+    if src.suffix.lower() not in ('.csv','.tsv'):raise SystemExit('Geef een CSV- of TSV-bestand.')
+    with src.open(encoding='utf-8-sig',newline='') as f:
+        text=f.read(8000);f.seek(0)
+        try:d=csv.Sniffer().sniff(text,delimiters=',;\t')
+        except csv.Error:d=csv.excel
+        wb=Workbook();ws=wb.active;ws.title='Overzicht';ws.freeze_panes='A2'
+        count=0;width={}
+        for i,row in enumerate(csv.reader(f,d),1):
+            count+=len(row)
+            if count>120000 or len(row)>250:raise SystemExit('Te veel cellen.')
+            for j,v in enumerate(row,1):
+                cell=ws.cell(i,j)
+                if i>1 and re.fullmatch(r'-?(?:0|[1-9]\d{0,10})(?:[,.]\d{1,5})?',v):cell.value=float(v.replace(',','.'))
+                else:cell.value=v;cell.data_type='s'
+                cell.font=Font(name='Calibri',size=11,color='FFFFFF' if i==1 else '123C41',bold=i==1)
+                cell.fill=PatternFill('solid',fgColor='135F67' if i==1 else ('E4F4F3' if i%2==0 else 'FFFFFF'))
+                cell.alignment=Alignment(vertical='center',wrap_text=True)
+                width[j]=max(width.get(j,12),min(55,len(v)+4))
+            ws.row_dimensions[i].height=27 if i==1 else 22
+        if not count:raise SystemExit('Tabel leeg.')
+        for j,n in width.items():ws.column_dimensions[get_column_letter(j)].width=n
+        ws.auto_filter.ref=ws.dimensions;wb.save(buf)
+        buf.seek(0);check=load_workbook(buf,read_only=True).active
+        report={'rijen':check.max_row,'kolommen':check.max_column,'eerste':str(check['A1'].value)[:100]}
+        output(buf.getvalue(),'xlsx')
+elif kind=='word':
+    from docx import Document
+    from docx.shared import RGBColor
+    if src.suffix.lower() not in ('.txt','.md') or src.stat().st_size>1000000:raise SystemExit('Gebruik een tekstbestand.')
+    doc=Document()
+    doc.styles['Title'].font.color.rgb=RGBColor.from_string('155057')
+    for s in src.read_text('utf-8-sig').splitlines():
+        if s.startswith('# '):doc.add_heading(s[2:],0)
+        elif s.startswith('## '):doc.add_heading(s[3:],1)
+        elif s.startswith(('- ','* ')):doc.add_paragraph(s[2:],'List Bullet')
+        elif s:doc.add_paragraph(s)
+    doc.save(buf);buf.seek(0);report={'alinea_s':len(Document(buf).paragraphs)}
+    output(buf.getvalue(),'docx')
+elif kind=='beeld':
+    if src.suffix.lower() not in ('.png','.jpg','.jpeg','.webp','.bmp'):raise SystemExit('Alleen rasterafbeeldingen.')
+    mag=next(Path(r'C:\Program Files').glob('ImageMagick-*/magick.exe'))
+    settings={'grijs':['-colorspace','Gray'],'spiegel':['-flop'],'draai':['-rotate','90']}
+    opts=[]
+    for op in sys.argv[3:]:
+        if op in settings:opts.extend(settings[op])
+        elif re.fullmatch(r'\d{2,4}x\d{2,4}',op) and max(map(int,op.split('x')))<=4096:opts+=['-resize',op+'>']
+        else:raise SystemExit('Gebruik grijs, spiegel, draai of bijvoorbeeld 800x800.')
+    data=subprocess.check_output([str(mag),'-limit','memory','256MiB','-limit','disk','512MiB',str(src)+'[0]','-auto-orient',*opts,'-strip','png:-'],timeout=60)
+    if not data.startswith(b'\x89PNG'):raise SystemExit('Ongeldige uitvoer')
+    report={'breedte':int.from_bytes(data[16:20],'big'),'hoogte':int.from_bytes(data[20:24],'big')}
+    output(data,'png')
+else:raise SystemExit('Beschikbaar: excel word beeld')

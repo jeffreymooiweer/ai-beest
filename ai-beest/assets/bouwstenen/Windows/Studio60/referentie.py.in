@@ -1,0 +1,14 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+from bank import *
+import bank
+def ollama(prompt,q):
+ data={'model':'__SNEL__','messages':[{'role':'system','content':prompt},{'role':'user','content':q}],'stream':False,'think':False,'keep_alive':'2m','options':{'num_ctx':4096,'temperature':0,'min_p':0,'num_predict':96,'seed':88}}
+ t=time.monotonic()
+ with ur.urlopen(ur.Request('http://127.0.0.1:11434/api/chat',json.dumps(data).encode(),{'Content-Type':'application/json'}),timeout=120)as r:
+  b=json.load(r);a=b['message']['content']or''
+ return a.strip(),round(time.monotonic()-t,3)
+bank.ask=ollama
+print(ollama('Geef alleen OK.','Hallo'))
+tests('qwen')

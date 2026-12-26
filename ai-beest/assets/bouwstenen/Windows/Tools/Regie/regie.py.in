@@ -1,0 +1,82 @@
+"""Begrensde taken via de bestaande Open Terminal-verbinding van Open WebUI."""
+import os,sys,subprocess,re,hashlib,base64,json,time,zlib,sqlite3,concurrent.futures,uuid,io,threading,contextlib
+from pathlib import Path
+APP=Path(__file__).resolve().parent
+TOOLS=APP.parent
+ROOT=Path(r'__WERK_WIN__')
+NODE=r'C:\Program Files\nodejs\node.exe'
+PY=sys.executable
+GIT=r'C:\Program Files\Git\cmd\git.exe'
+sys.path[:0]=[str(APP),str(TOOLS/'Werkpakketten')]
+def check(ok,reason):
+ if not ok:raise ValueError(reason)
+def safe(p,parent=ROOT):
+ p=Path(p)
+ check(p.resolve()==p and p.is_relative_to(parent) and not p.is_symlink() and not p.is_junction(),'Onveilige doorverwijzing')
+ return p
+def directory(name):
+ p=safe(ROOT/name);p.mkdir(exist_ok=True,parents=True)
+ return safe(p)
+def project(name):
+ check(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}',name),'Ongeldige projectnaam')
+ p=safe(ROOT/name)
+ check(p.is_dir(),'Projectmap ontbreekt in de werkruimte')
+ return p
+def run(args,cwd=ROOT,timeout=60,ok=True,env=None):
+ p=subprocess.run([str(s) for s in args],capture_output=True,encoding='utf-8',errors='replace',timeout=timeout,cwd=cwd,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
+ if ok:check(p.returncode==0,(p.stderr.strip() or p.stdout.strip() or 'Proces gestopt')[-360:])
+ return p
+def js(file,*args,**kw):
+ return json.loads(run([NODE,TOOLS/'Browser'/file,*args],**kw).stdout)
+def digest(b):return hashlib.sha256(b).hexdigest()
+def documents(v):
+ p=project(v['project'])
+ words={x for x in re.findall(r'[\w-]{4,}',v.get('onderwerp','').lower()) if x not in {'dossier','controleer','project','welke','graag','mijn','hervat'}}
+ def score(s):return sum(x in s.lower() for x in words)
+ def source(f):
+  safe(f,p)
+  if not f.is_file() or f.stat().st_size>420000 or f.suffix.lower() not in ('.md','.txt','.csv','.json','.toml','.ini','.yaml','.yml'):return
+  if re.search('password|wachtwoord|credential|secret|cookie|token|key|auth|private|sessie',f.name,re.I) or f.name.startswith('.'):return
+  raw=f.read_bytes();s=raw.decode('utf-8-sig','replace')
+  rows=[(i,x.strip()[:360]) for i,x in enumerate(s.splitlines(),1) if x.strip() and not re.search(r'(?i)secret|token|password|sleutel|[a-z0-9_.-]+@|https?://\S+\?|bearer|[\w/-]{50}|wachtwoord|private[_ ]key',x)]
+  if not rows:return
+  relevant=sorted(rows,key=lambda r:score(r[1]),reverse=True)[:3]
+  return dict(bron=f.name,sha=digest(raw)[:16],rang=score(f.name)+score(relevant[0][1]),passages=relevant,soort='instelling' if f.suffix.lower() in ('.json','.toml','.ini','.yml','.yaml') and re.search(r'config|instelling|settings',f.stem,re.I) else 'document')
+ files=sorted(p.iterdir(),key=lambda f:f.name)[:120]
+ with concurrent.futures.ThreadPoolExecutor(4) as pool:
+  result=[r for r in pool.map(source,files) if r]
+ result.sort(key=lambda i:(i['soort']=='instelling',i['rang']),reverse=True)
+ db=safe(ROOT/'Indexen'/(digest(str(p).lower().encode())[:16]+'.db'))
+ if db.exists() and words:
+  with contextlib.closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:
+   refs=c.execute('select pad,regel from code where code match ? order by rank limit 5',(' OR '.join('"'+x+'"' for x in sorted(words)[:8]),)).fetchall()
+  for f,line in refs:
+   if not re.fullmatch(r'[\w /.-]{1,160}',f) or '..' in f:continue
+   path=safe(p/f,p)
+   if path.is_file() and path.stat().st_size<500000 and not re.search(r'(?i)secret|token|password|\.env|private|key|auth',f):
+    if all(i['bron']!=f for i in result):result.append(dict(bron=f,sha=digest(path.read_bytes())[:16],regel=line,soort='indexverwijzing'))
+ links=v.get('links',[])[:3]
+ if links:
+  check(all(re.fullmatch(r'https://[A-Za-z0-9./_~-]{4,360}',s) for s in links),'Gebruik een publieke bron zonder parameters')
+  for web in js('webplus.mjs','lezen',*links,timeout=60):
+   excerpt=web['tekst'][:1100]
+   result.insert(0,dict(bron=web['url'],sha=digest(excerpt.encode())[:16],soort='website',passages=[[1,excerpt[:470]]]))
+ return dict(project=p.name,bronnen=result[:7],totaal=len(result))
+actions={'bronnen':documents}
+sys.modules.setdefault('regie',sys.modules[__name__])
+for file in ('scherm','procedures','ontwikkeling','achtergrond','verbeter','beeld','keten'):
+ if (APP/(file+'.py')).exists():
+  import importlib
+  actions.update(importlib.import_module(file).actions)
+def main():
+ try:
+  payload=json.loads(base64.urlsafe_b64decode(sys.argv[1]))
+  check(payload['actie'] in actions,'Onbekende taak')
+  result={'ok':True,'resultaat':actions[payload['actie']](payload)}
+ except Exception as e:
+  result={'ok':False,'reden':(type(e).__name__+' '+str(e))[:400]}
+ out=base64.urlsafe_b64encode(zlib.compress(json.dumps(result,ensure_ascii=False).encode(),6)).decode()
+ print('QWENR24START')
+ for i in range(0,len(out),64):print(out[i:i+64])
+ print('QWENR24EIND')
+if __name__=='__main__':main()

@@ -1,0 +1,18 @@
+from pathlib import Path
+import sys,os,time,json
+D=Path('__MODELLEN__/Proeven84')
+os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',OMP_NUM_THREADS='6',MKL_NUM_THREADS='6',HF_HUB_DISABLE_TELEMETRY='1',TOKENIZERS_PARALLELISM='false')
+import torch,numpy as np,soundfile as sf
+from dots_tts.runtime import DotsTtsRuntime
+torch.set_num_threads(6);torch.set_num_interop_threads(1)
+torch.manual_seed(80);np.random.seed(80)
+obj=json.load(sys.stdin)
+net=DotsTtsRuntime.from_pretrained(str(D/'80'),precision='float32',optimize=False,max_generate_length=165)
+for r in obj:
+ start=time.perf_counter()
+ with torch.inference_mode():result=net.generate(text=r['text'],language='nl',normalize_text=False)
+ out=result['audio'].float().cpu().squeeze().numpy()
+ sr=result['sample_rate']
+ assert out.ndim==1 and sr*.4<len(out)<sr*42 and np.isfinite(out).all() and np.std(out)>.001
+ sf.write(r['file'],out/max(1,np.abs(out).max()*1.04),sr)
+ print('TIJD',round(time.perf_counter()-start,2),len(out)/sr,flush=True)

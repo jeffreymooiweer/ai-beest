@@ -1,0 +1,16 @@
+"""
+title: Rekencontrole
+description: Herhaalbare geld- en hoeveelheidsberekening met decimale getallen.
+version: 1.0.0
+"""
+import re
+from decimal import Decimal
+class Tools:
+    async def rekencontrole(self,aantal:str,prijs_per_stuk:str,vaste_kosten:str="0",korting:str="0")->str:
+        """Bereken een totaal. Vermenigvuldig het volledige aantal met de eenheidsprijs. Tel eenmalige kosten zoals vervoer maar één keer op, trek de vaste korting af. Gebruik kale getallen."""
+        raw=[str(n).replace(',','.') for n in (aantal,prijs_per_stuk,vaste_kosten,korting)]
+        if not all(re.fullmatch(r'\d{1,10}(?:\.\d{1,4})?',x) for x in raw):return 'Fout: geef de vier bedragen als getallen.'
+        a,p,k,d=map(Decimal,raw)
+        return f'{a} × {p} = {a*p}. Plus {k} eenmalig. Min {d} korting. Eindtotaal = {a*p+k-d}.'
+
+

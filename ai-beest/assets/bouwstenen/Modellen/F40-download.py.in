@@ -1,0 +1,49 @@
+from pathlib import Path
+import urllib.request as ur,hashlib,time,sys,os,json,re,shutil
+root=Path(r'__APP_WIN__\Specialisten\modellen')
+def fetch(url):
+ return ur.urlopen(ur.Request(url,headers={'User-Agent':'QwenLocal/1.0','Accept-Encoding':'identity'}),timeout=100)
+def get(m,n,dest=None):
+ if m not in models:
+  with fetch('https://huggingface.co/api/models/'+m+'?blobs=true') as r:models[m]=json.load(r)
+ b=models[m];f=next(v for v in b['siblings'] if v['rfilename']==n)
+ url='https://huggingface.co/'+m+'/resolve/'+b['sha']+'/'+n
+ path=root/(dest or Path(n).name)
+ path.parent.mkdir(parents=True,exist_ok=True)
+ def valid(p):
+  if not p.exists() or p.stat().st_size!=f['size']:return False
+  with p.open('rb') as h:
+   if f.get('lfs'):return hashlib.file_digest(h,'sha256').hexdigest()==f['lfs']['sha256']
+   return hashlib.sha1(('blob '+str(f['size'])+'\x00').encode()+h.read()).hexdigest()==f['blobId']
+ if valid(path):return
+ part=path.with_suffix(path.suffix+'.part')
+ for i in range(3):
+  try:
+   with fetch(url) as r,part.open('wb')as h:shutil.copyfileobj(r,h,1024*1024)
+   assert valid(part),'Bestandscontrole'
+   part.replace(path)
+   print(m,n,round(f['size']/10**6,1),'MB',flush=True)
+   with open('bronnen.jsonl','a') as h:h.write(json.dumps(dict(model=m,file=n,rev=b['sha'],sha=f.get('lfs',{}).get('sha256',f['blobId']),local=str(path.relative_to(root)),size=f['size']))+'\n')
+   return
+  except Exception as exc:
+   print(n,type(exc).__name__,getattr(exc,'code',None),flush=True)
+   if i==2:raise
+   time.sleep(2)
+models={}
+for n in sys.argv[1:]:
+ if n=='34':get('PramaLLC/BEN3','ben3.onnx')
+ if n=='35':
+  get('kandinskylab/Kandinsky-ImageSR-2.0-Flash-INT8-ConvRot','Kandinsky-ImageSR-2.0-Flash-INT8-ConvRot.safetensors','flash.safetensors')
+  get('kandinskylab/Kandinsky-ImageSR-2.0','vae/diffusion_pytorch_model.safetensors','flux1.safetensors')
+ if n=='36':
+  get('leejet/Ideogram-4.6-dev-GGUF','ideogram_4.6-Q4_K_M.gguf')
+  get('black-forest-labs/FLUX.2-klein-4B','vae/diffusion_pytorch_model.safetensors','flux2.safetensors')
+ if n=='37':
+  for f in ['VisionPsy2-490M-q4_k_m-imat.gguf','mmproj-VisionPsy2-490M-q8.gguf']:get('qvac/VisionPsy2-490M-GGUF',f)
+ if n=='38':get('tencent/Hy-MT3-1.8B-GGUF','Hy-MT3-1.8B-Q4_K_M.gguf')
+ if n=='39':
+  m='tencent/OmniEVIE-4B'
+  with fetch('https://huggingface.co/api/models/'+m+'?blobs=true')as r:models[m]=json.load(r)
+  for info in models[m]['siblings']:
+   f=info['rfilename']
+   if not f.startswith(('assets/','.')) and '..' not in f and re.fullmatch('[a-zA-Z0-9_./-]+',f) and not f.endswith(('.pt','.pkl','.bin','.exe','.sh')):get(m,f,'omni/'+f)

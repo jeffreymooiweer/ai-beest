@@ -1,0 +1,70 @@
+"""
+title: Qwen apparatuur en taken
+description: Alleen meten. Bevat geen bestandsinhoud of chatberichten.
+version: 1.0.0
+"""
+from pathlib import Path
+import sqlite3,os,re,json,time,hashlib
+from contextlib import contextmanager
+STORE=Path('/app/backend/data/qwen-werkplek')
+def owner(user):
+    if not user or not user.get('id'):raise ValueError('Geen gebruiker')
+    return hashlib.sha256(user['id'].encode()).hexdigest()
+@contextmanager
+def db():
+    STORE.mkdir(exist_ok=True,mode=0o700)
+    handle=sqlite3.connect(STORE/'werk.db',timeout=6)
+    handle.row_factory=sqlite3.Row
+    try:
+        with handle:
+            handle.execute('CREATE TABLE IF NOT EXISTS notes (uid TEXT,naam TEXT,soort TEXT,feit TEXT,datum INTEGER, PRIMARY KEY(uid,naam))')
+            handle.execute('CREATE TABLE IF NOT EXISTS routine (uid TEXT,soort TEXT,tool TEXT,ok INTEGER,fout INTEGER,last INTEGER, PRIMARY KEY(uid,soort,tool))')
+            yield handle
+    finally:handle.close()
+def question(messages):
+    for m in reversed(messages or []):
+        if m.get('role')=='user':
+            c=m.get('content','')
+            return c if isinstance(c,str) else ' '.join(t['text'] for t in c if t.get('type')=='text')
+    return ''
+def safe(text):
+    return not re.search(r'(?i)password|wachtwoord|token|secret|api.?key|bearer |https?://\S+\?|[\w.+-]+@[\w.-]+\.|[\w/-]{50}|BEGIN.+KEY|inloggegev|pin.?code',text)
+
+import httpx,asyncio
+async def meter():
+    async with httpx.AsyncClient(timeout=2,trust_env=False) as client:
+        r=await client.get('http://127.0.0.1:11435/qwen-capaciteit')
+        r.raise_for_status()
+        return r.json()
+async def wait_gpu():
+    for _ in range(90):
+        try:
+            if not (await meter()).get('beeld_bezig'):return
+        except Exception:return
+        await asyncio.sleep(2)
+    raise RuntimeError('Beeldtaak nog bezig. Probeer later opnieuw.')
+
+def reg(c):
+    c.execute('CREATE TABLE IF NOT EXISTS sessies (uid TEXT,chat TEXT,model TEXT,ctx INT,fouten INT,tijd INT,pc INT, PRIMARY KEY(uid,chat))')
+async def stats(uid):
+    out={'pc_opdrachten':'gepauzeerd' if (STORE/'STOP').exists() else 'actief','meting':time.strftime('%Y-%m-%d %H:%M:%S')}
+    try:
+        cap=await meter()
+        out.update(cap)
+        async with httpx.AsyncClient(timeout=3,trust_env=False) as c:
+            r=await c.get('http://127.0.0.1:11434/api/ps')
+            out['geladen']=[dict(model=m['name'],context=m['context_length'],model_GiB=round(m.get('size',0)/2**30,2),videogeheugen_model_GiB=round(m.get('size_vram',0)/2**30,2)) for m in r.json()['models']]
+    except Exception:out['pc']='Geen volledige meting'
+    with db() as c:
+        reg(c)
+        out['taken']=[dict(r) for r in c.execute('SELECT naam,staat,stap FROM jobs WHERE uid=? ORDER BY stamp DESC LIMIT 8',(uid,))]
+        out['recente_gereedschappen']=[dict(r) for r in c.execute('SELECT tool,ok,fout FROM routine WHERE uid=? ORDER BY last DESC LIMIT 6',(uid,))]
+        out['profielen']=[dict(r) for r in c.execute('SELECT model,ctx,fouten FROM sessies WHERE uid=? ORDER BY tijd DESC LIMIT 3',(uid,))]
+    return out
+
+class Tools:
+    async def werkstatus(self,__user__:dict=None)->str:
+        """Lees het Qwen-dashboard met actieve opdrachtstatus, modellen, tokens, vrije RAM, modelgeheugen op de videokaart en de eigen wachtrij. Geen schatting van GPU-gebruik in procenten."""
+        return json.dumps(await stats(owner(__user__)),ensure_ascii=False)
+
+

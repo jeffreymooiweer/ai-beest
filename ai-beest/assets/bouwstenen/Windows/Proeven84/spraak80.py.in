@@ -1,0 +1,9 @@
+from lab import *
+def start(v):
+ t=v['text'].strip()
+ check(4<len(t)<=220,'Gebruik voor deze stem één korte Nederlandse zin.')
+ f=O/('Dots-'+ID+'.wav')
+ with (D/'spraak80.log').open('wb') as h:
+  p=subprocess.run([D/'stem/Scripts/python.exe','-I','-u',B/'ttsrun.py'],input=json.dumps([dict(text=t,file=str(f))]).encode(),stdout=h,stderr=h,cwd=B,timeout=420,creationflags=subprocess.CREATE_NO_WINDOW)
+ check(not p.returncode and f.is_file() and f.stat().st_size>10000,'De vertelstem kon deze zin niet uitspreken.')
+ return dict(text='dots.tts MF · Nederlands · lokale proef',file=f.name,sha=sha(f))

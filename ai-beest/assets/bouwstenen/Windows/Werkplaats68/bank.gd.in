@@ -1,0 +1,124 @@
+extends Node3D
+const CFG=__CONFIG__
+var trial = "--proef" in OS.get_cmdline_user_args()
+var colors={"eiken":"c78c53","donker":"203746","petrol":"12877c","messing":"edb85b","wit":"e9e9e0","blauw":"246cc0","groen":"549645","rood":"b34435","zwart":"222532","oranje":"db7923","paars":"7644c3"}
+var drawers=[]
+var targets=[]
+var cam=Camera3D.new()
+var angle=-.5
+var pitch=.36
+var zoom=1.
+var count=int(CFG.n)
+var travel=CFG.uitslag/1000.
+var marks=[]
+var fronts=[]
+var theme=0
+var elevation=CFG.t/2000.
+func mat(c):
+    var m=StandardMaterial3D.new()
+    m.albedo_color=Color(c)
+    m.roughness=.58
+    return m
+func label_at(parent,pos,s,px,c):
+    var l=Label.new()
+    parent.add_child(l)
+    l.position=pos
+    l.text=s
+    l.add_theme_color_override("font_color",Color(c))
+    l.add_theme_font_size_override("font_size",px)
+    return l
+func view():
+    var ctr=Vector3(0,elevation,0)
+    var dist=maxf(CFG.w/1000.,maxf(CFG.t/1000.,CFG.h/1000.))*3.
+    cam.position=ctr+dist*Vector3(sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch))
+    cam.look_at(ctr)
+    cam.size=maxf(CFG.w*.00094,CFG.t*.00185)*zoom
+func _ready():
+    var env=Environment.new()
+    env.background_mode=Environment.BG_COLOR
+    env.background_color=Color("#101b2c")
+    env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color=Color("#d4e5f4")
+    env.ambient_light_energy=.55
+    var e=WorldEnvironment.new()
+    e.environment=env
+    add_child(e)
+    var sun=DirectionalLight3D.new()
+    sun.rotation_degrees=Vector3(-50,-32,0)
+    sun.shadow_enabled=true
+    sun.light_energy=1.28
+    add_child(sun)
+    add_child(cam)
+    cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+    cam.current=true
+    view()
+    for i in range(count):
+        var node=Node3D.new()
+        node.name="Lade"+str(i+1)
+        add_child(node)
+        drawers.append(node)
+        targets.append(false)
+    for row in CFG.delen:
+        var p=row[2]
+        var s=row[3]
+        var mesh=MeshInstance3D.new()
+        mesh.name=row[0]
+        mesh.mesh=BoxMesh.new()
+        mesh.mesh.size=Vector3(s[0],s[2],s[1])*.001
+        mesh.material_override=mat(colors.get(row[4],"d5a362"))
+        if row[0].ends_with("front"):fronts.append(mesh)
+        var group=int(row[1])
+        if group==0:add_child(mesh)
+        else:drawers[group-1].add_child(mesh)
+        mesh.position=Vector3(p[0]+s[0]/2.-CFG.w/2.,p[2]+s[2]/2.,CFG.h/2.-p[1]-s[1]/2.)*.001
+    var overlay=CanvasLayer.new()
+    add_child(overlay)
+    label_at(overlay,Vector2(35,21),"WERKBANK    /    %d × %d × %d mm"%[CFG.w,CFG.h,CFG.t],25,"eef9f4")
+    for i in range(count):
+        marks.append(label_at(overlay,Vector2(37+40*i,63),str(i+1),23,"78ebc5"))
+    label_at(overlay,Vector2(36,666),"Cijfer   lade     •     Spatie   alle lades     •     Sleep   draai     •     Scroll   zoom     •     V   kleur     •     R   herstel     •     Esc   sluit",18,"bed6e1")
+    if trial:bewijs()
+func _input(e):
+    if e is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+        angle-=e.relative.x*.008
+        pitch=clampf(pitch+e.relative.y*.008,-.25,1.35)
+        view()
+    if e is InputEventMouseButton and e.pressed:
+        if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=maxf(.42,zoom-.08)
+        if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(2.4,zoom+.08)
+        view()
+    if e is InputEventKey and e.pressed and not e.echo:
+        var idx=e.keycode-KEY_1
+        if idx>=0 and idx<count:targets[idx]=not targets[idx]
+        if e.keycode==KEY_SPACE:targets.fill(not targets.has(true))
+        if e.keycode==KEY_ESCAPE:get_tree().quit()
+        if e.keycode==KEY_V:
+            theme=(theme+1)%4
+            for mesh in fronts:mesh.material_override=mat(["12877c","bf5a38","c78c53","3359a3"][theme])
+        if e.keycode==KEY_R:get_tree().reload_current_scene()
+func beweging(delta):
+    for j in range(count):
+        drawers[j].position.z=move_toward(drawers[j].position.z,travel if targets[j] else 0.,delta*travel*2.35)
+        marks[j].modulate=Color.WHITE if targets[j] else Color(.6,.65,.7)
+func _process(dt):
+    if not trial:beweging(dt)
+func bewijs():
+    await get_tree().process_frame
+    var ok=0
+    for j in range(count):
+        targets[j]=true
+        for i in range(34):beweging(1./60)
+        if abs(drawers[j].position.z-travel)<.00001:ok+=1
+        targets[j]=false
+        for i in range(34):beweging(1./60)
+    var dicht=true
+    for node in drawers:
+        if abs(node.position.z)>.00001:dicht=false
+    targets[0]=true
+    for i in range(25):beweging(1./60)
+    await RenderingServer.frame_post_draw
+    get_viewport().get_texture().get_image().save_png(OS.get_executable_path().get_base_dir().path_join("voorbeeld.png"))
+    var file=FileAccess.open(OS.get_executable_path().get_base_dir().path_join("spelproef.json"),FileAccess.WRITE)
+    file.store_string(JSON.stringify({"getest":ok,"dicht":dicht,"uitslag_mm":round(travel*1000),"onderdelen":CFG.delen.size()}))
+    file.close()
+    get_tree().quit(0 if ok==count and dicht else 9)

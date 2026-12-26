@@ -1,0 +1,70 @@
+from pathlib import Path
+import math,sys,os,json
+sys.path.insert(0,str(Path(sys.executable).parent))
+import FreeCAD as App,Part,Mesh,MeshPart
+from pathlib import Path
+import math,sys,os,json
+folder=Path(sys.argv[1])
+m=json.loads((folder/'maten.json').read_text('utf8'))
+doc=App.newDocument("Ontwerp")
+k=m['soort']
+def pos(o,x,y,z):o.Placement=App.Placement(App.Vector(x,y,z),App.Rotation())
+def box(n,x,y,z,w,h,t):
+ o=doc.addObject("Part::Box","Blok")
+ o.Label=n;o.Length=w;o.Width=h;o.Height=t;pos(o,x,y,z);return o
+def cyl(n,x,y,z,r,h):
+ a=doc.addObject('Part::Cylinder','Cilinder');a.Label=n;a.Radius=r;a.Height=h;pos(a,x,y,z);return a
+w,h,t=[m[a] for a in 'wht']
+if k in ('bakje','beugel'):
+ b=m['wand']
+ hoofd=box('Buitenmaat',0,0,0,w,h,t)
+ if k=='bakje':
+  holte=box('Binnenzijde',b,b,b,w-2*b,h-2*b,t)
+  V=w*h*t-(w-2*b)*(h-2*b)*(t-b)
+ else:
+  holte=box('Uitsnede',-1,-1,b,w+2,h-b+1,t)
+  V=w*h*t-w*(h-b)*(t-b)
+ top=doc.addObject("Part::Cut","Vorm");top.Base=hoofd;top.Tool=holte
+elif 'delen' in m:
+ onderdelen=[box(n,*p,*d)for n,p,d,g in m['delen']]
+ top=doc.addObject('Part::Compound','Samenstelling');top.Links=onderdelen
+ V=sum(math.prod(d)for n,p,d,g in m['delen'])
+else:
+ top=cyl('Flens',w/2,h/2,0,w/2,t) if k=='flens' else box('Grondplaat',0,0,0,w,h,t)
+ for i,(x,y) in enumerate(m['p']):
+  a=cyl('Boring %02d'%(i+1),x,y,-1,m['d']/2,t+2)
+  b=doc.addObject("Part::Cut","Snede");b.Base=top;b.Tool=a;top=b
+ top.Label='Bewerkbaar onderdeel'
+ V=(math.pi*w*w/4 if k=='flens' else w*h)*t-len(m['p'])*math.pi*(m['d']/2)**2*t
+doc.recompute()
+for obj in doc.Objects:
+ if hasattr(obj,'Visibility'):obj.Visibility=(obj==top)
+shape=top.Shape
+assert shape.isValid() and abs(shape.Volume-V)<max(0.001,V*1e-7)
+doc.saveAs(str(folder/'ontwerp.FCStd'))
+shape.exportStep(str(folder/'ontwerp.step'))
+mesh=MeshPart.meshFromShape(Shape=shape,LinearDeflection=.035,AngularDeflection=.12,Relative=False)
+mesh.write(str(folder/'ontwerp.stl'))
+if 'delen'in m:
+ target=folder/'Onderdelen';target.mkdir(exist_ok=True)
+ for i,o in enumerate(onderdelen):
+  part=o.Shape.copy()
+  part.Placement=App.Placement()
+  part.exportStl(str(target/('%02d-'%(i+1)+o.Label.replace(' ','-')+'.stl')))
+a=Part.read(str(folder/'ontwerp.step'))
+assert a.isValid()and len(a.Solids)==len(m.get('delen',[0]))
+b=a.BoundBox;sizes=[b.XLength,b.YLength,b.ZLength]
+assert max(abs(i-j)for i,j in zip(sizes,[w,h,t]))<.002,(sizes,w,h,t)
+assert abs(a.Volume-V)<max(.01,V*1e-6)
+if 'p' in m:
+ circles=[f.Surface for f in a.Faces if isinstance(f.Surface,Part.Cylinder)]
+ for x,y in m['p']:
+  assert any(math.dist((c.Center.x,c.Center.y,c.Radius),(x,y,m['d']/2))<.001 for c in circles)
+  assert not a.isInside(App.Vector(x,y,t/2),1e-6,False)
+ assert len(circles)==len(m['p'])+int(k=='flens')
+(folder/'stepcontrole.json').write_text(json.dumps(dict(FreeCAD='.'.join(App.Version()[:3]),afmetingen_mm=sizes,volume_mm3=a.Volume,verwacht_mm3=V,solids=len(a.Solids),boringen=len(m.get('p',[])),geldig=a.isValid()),indent=2),'utf8')
+App.closeDocument(doc.Name)
+doc=App.openDocument(str(folder/'ontwerp.FCStd'))
+doc.recompute()
+assert abs(doc.Objects[-1].Shape.Volume-V)<max(.01,V*1e-6)
+App.closeDocument(doc.Name)

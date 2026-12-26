@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI-Beest"
+  short_description: "Bouw en test je eigen lokale AI met Open WebUI"
+  default_prompt: "Gebruik $ai-beest om mijn computer te onderzoeken en mijn eigen lokale AI samen te stellen."

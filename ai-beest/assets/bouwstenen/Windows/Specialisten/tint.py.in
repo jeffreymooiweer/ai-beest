@@ -1,0 +1,21 @@
+from pathlib import Path
+import sys,time,os
+from PIL import Image,ImageOps
+BASE=Path(r'__APP_WIN__\Atelier48')
+def start():
+ os.environ.update(TEVERATION_HOME=str(BASE/'cache'/'tev'),HF_HUB_OFFLINE='1')
+ sys.path.insert(0,str(BASE/'code'/'tev'))
+ from teveration import Teveration
+ return Teveration(model=str(BASE/'modellen'/'Teveration-1-balanced.gguf'),device='vulkan',lib=str(BASE/'code'/'tev-vulkan'/'libteveration.dll'),threads=5)
+def tint(v,im):
+ grey=im.convert('L')
+ ref=ImageOps.contain(grey,(512,512),method=Image.Resampling.LANCZOS)
+ x,y=(512-ref.width)//2,(512-ref.height)//2
+ pad=Image.new('L',(512,512),color=124);pad.paste(ref,(x,y))
+ arr=v.image_to_image([pad.convert('RGB')],'colorize',seed=0)[0]
+ color=Image.fromarray(arr).crop((x,y,x+ref.width,y+ref.height)).resize(im.size,Image.Resampling.BICUBIC)
+ _,u,w=color.convert('YCbCr').split()
+ dest=Image.merge('YCbCr',(grey,u,w)).convert('RGB')
+ if 'A' in im.getbands():dest.putalpha(im.getchannel('A'))
+ return dest
+

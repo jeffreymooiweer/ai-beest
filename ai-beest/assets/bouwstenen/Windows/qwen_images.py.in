@@ -1,0 +1,176 @@
+"""LAN image endpoint for one Open WebUI instance. Never runs a shell."""
+from base64 import b64encode
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import logging
+import logging.handlers
+import os
+import re
+import secrets
+import socket
+import subprocess
+import threading
+import time
+
+HOST = '127.0.0.1'
+PORT = 11435
+CLIENTS = {'127.0.0.1', HOST}
+ALIAS = 'qwen-image-2.1-turbo'
+ROOT = Path(__file__).resolve().parent
+RUNTIME = Path(r'__RUNTIME__')
+SD = ROOT / 'sd' / 'sd-cli.exe'
+WEIGHTS = ROOT / 'weights'
+LOCK = threading.Lock()
+LOG = logging.getLogger('images')
+LOG.setLevel(logging.INFO)
+handler = logging.handlers.RotatingFileHandler(RUNTIME/'status.log',maxBytes=200000,backupCount=2,encoding='utf8')
+handler.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
+LOG.addHandler(handler)
+
+def ollama(path, data=None):
+    conn=HTTPConnection(HOST,11434,timeout=32)
+    try:
+        conn.request('POST' if data else 'GET',path,json.dumps(data) if data else None,{'Content-Type':'application/json'})
+        reply=conn.getresponse()
+        if reply.status != 200:
+            raise RuntimeError('Ollama not ready')
+        return json.loads(reply.read(524288))
+    finally:
+        conn.close()
+
+def make_room():
+    # Ollama queues the unload after the current generation. Never kill a process.
+    for model in ollama('/api/ps')['models']:
+        if model.get('digest') not in {
+            'LOKALE_DIGEST_1',
+            'LOKALE_DIGEST_2'
+        }:
+            raise RuntimeError('Another model is active')
+        ollama('/api/generate',{'model':model['name'],'stream':False,'keep_alive':0})
+    for _ in range(10):
+        if not ollama('/api/ps')['models']:
+            return
+        time.sleep(0.35)
+    raise RuntimeError('GPU busy')
+
+def generate(prompt, w, h):
+    start=time.monotonic()
+    make_room()
+    with TemporaryDirectory(prefix='job-', dir=RUNTIME) as folder:
+        job=Path(folder)
+        source=job/'prompt.txt'
+        target=job/'image.png'
+        source.write_text(prompt,encoding='utf8')
+        cmd=[str(SD),'--diffusion-model',str(WEIGHTS/'Qwen-Image-2.1-Turbo-AD-Q5_K.gguf'),
+             '--llm',str(WEIGHTS/'Qwen3VL-8B-Instruct-Q4_K_M.gguf'),
+             '--vae',str(WEIGHTS/'qwen_image_2.1_vae_bf16.safetensors'),
+             '--sigmas','qwen-image-2.1-turbo','--steps','8','--sampling-method','euler',
+             '--cfg-scale','1.0','--attn-type','off','--conv-direct','off','--disable-image-metadata',
+             '--vae-tiling','--vae-tile-size','512x512','-W',str(w),'-H',str(h),
+             '-s',str(secrets.randbelow(2147483646)+1),'--prompt-file',str(source),'-o',str(target)]
+        env=dict(os.environ,TEMP=folder,TMP=folder)
+        result=subprocess.run(cmd,cwd=SD.parent,env=env,stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                              timeout=240,creationflags=subprocess.CREATE_NO_WINDOW,shell=False)
+        gpu=b'AMD Radeon RX 7800 XT' in result.stdout
+        LOG.info('render %sx%s GPU=%s result=%s seconds=%.2f',w,h,gpu,result.returncode,time.monotonic()-start)
+        if result.returncode or not target.is_file() or target.stat().st_size>8*1024*1024:
+            raise RuntimeError('Renderer failed')
+        data=target.read_bytes()
+        if data[:8]!=b'\x89PNG\r\n\x1a\n':
+            raise ValueError('Invalid render')
+        return b64encode(data).decode('ascii')
+
+class API(BaseHTTPRequestHandler):
+    server_version='QwenLocal'
+    sys_version=''
+    def log_message(self,*args): pass
+    def send(self,status,data):
+        payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Connection','close')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Length',str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+    def error(self,code,why):
+        LOG.info('http=%d %s',code,why)
+        self.send(code,{'error':{'message':why,'type':'local_image_error'}})
+    def permitted(self):
+        return (self.headers.get('Host')==f'{HOST}:{PORT}' and 'Origin' not in self.headers
+                and 'Transfer-Encoding' not in self.headers)
+    def do_GET(self):
+        if not self.permitted():
+            return self.error(403,'Alleen lokale serververzoeken toegestaan.')
+        if self.path.rstrip('/')=='/qwen-capaciteit':
+            # Capacity only, no prompts, window titles, files or accounts.
+            import ctypes
+            class Memory(ctypes.Structure):
+                _fields_=[('size',ctypes.c_ulong),('load',ctypes.c_ulong)]+[(s,ctypes.c_ulonglong) for s in ('total','free','swap','free_swap','virtual','free_virtual','extended')]
+            m=Memory();m.size=ctypes.sizeof(Memory)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return self.error(503,'Geen meetgegevens.')
+            return self.send(200,dict(beeld_bezig=LOCK.locked(),vrij_GiB=round(m.free/2**30,1),totaal_GiB=round(m.total/2**30,1),tijd=int(time.time())))
+        if self.path.rstrip('/')!='/v1/models':
+            return self.error(404,'Onbekende route.')
+        self.send(200,{'object':'list','data':[{'id':ALIAS,'object':'model','created':0,'owned_by':'local'}]})
+    def do_POST(self):
+        if not self.permitted():
+            return self.error(403,'Alleen lokale serververzoeken toegestaan.')
+        if self.path.rstrip('/')!='/v1/images/generations':
+            return self.error(404,'Alleen beeldgeneratie beschikbaar.')
+        if self.headers.get_content_type()!='application/json':
+            return self.error(415,'Gebruik JSON.')
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if not 0<length<=49152: raise ValueError()
+            body=json.loads(self.rfile.read(length))
+            if not isinstance(body,dict) or body.get('model',ALIAS)!=ALIAS or body.get('n',1)!=1: raise ValueError()
+            prompt=body['prompt'].strip()
+            if not 0<len(prompt)<=5000 or '\0' in prompt or re.search(r'<\s*(lora|lyco|embedding)\s*:',prompt,re.I): raise ValueError()
+            size=body.get('size','auto')
+            if not size or size=='auto': size='768x768'
+            if not re.fullmatch(r'\d{3,4}x\d{3,4}',size): raise ValueError()
+            w,h=map(int,size.split('x'))
+            if not (384<=w<=1344 and 384<=h<=1344 and w*h<=1048576 and w%32==h%32==0): raise ValueError()
+        except (KeyError,AttributeError,TypeError,ValueError,RecursionError):
+            return self.error(400,'Gebruik één afbeelding, een geldige prompt en bijvoorbeeld 768x768 of 1024x1024.')
+        if not LOCK.acquire(blocking=False):
+            return self.error(429,'Er wordt al een afbeelding gemaakt.')
+        try:
+            LOG.info('request from=%s size=%sx%s',self.client_address[0],w,h)
+            image=generate(prompt,w,h)
+        except Exception as exc:
+            LOG.warning('image failure %s',type(exc).__name__)
+            return self.error(503,'Beeldgenerator niet beschikbaar. Wacht tot andere taken klaar zijn.')
+        finally:
+            LOCK.release()
+        self.send(200,{'created':int(time.time()),'data':[{'b64_json':image}]})
+
+class LocalServer(ThreadingHTTPServer):
+    allow_reuse_address=False
+    request_queue_size=8
+    def verify_request(self,request,address):
+        request.settimeout(15)
+        return address[0] in CLIENTS
+    def server_bind(self):
+        self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
+    def handle_error(self,request,client_address):
+        LOG.warning('request ended early')
+
+if __name__=='__main__':
+    for attempt in range(60):
+        try:
+            service=LocalServer((HOST,PORT),API)
+            break
+        except OSError as exc:
+            if exc.winerror != 10049 or attempt==59: raise
+            time.sleep(3)
+    with service:
+        LOG.info('started')
+        service.serve_forever()

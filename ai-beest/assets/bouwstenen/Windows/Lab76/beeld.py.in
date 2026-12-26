@@ -1,0 +1,74 @@
+from lab import *
+import cv2,tempfile
+def depth(model,x,prev):
+ h,w=x.shape[:2];s=518/max(w,h)
+ a=cv2.resize(x,(max(98,round(w*s/14)*14),max(98,round(h*s/14)*14)),interpolation=cv2.INTER_CUBIC)
+ t=((a[:,:,::-1].astype(np.float32)/255-[.485,.456,.406])/[.229,.224,.225]).transpose(2,0,1)[None].astype('float32')
+ raw=model.run(None,{'pixel_values':t})[0].squeeze()
+ lo,hi=np.percentile(raw,[2,98]);z=np.clip((raw-lo)/max(1e-5,hi-lo),0,1)
+ if prev is not None and np.mean(np.abs(z-prev))<.12:z=.65*z+.35*prev
+ return cv2.resize(z.astype('float32'),(w,h)),z
+def start(v):
+ f=bron(v['src'],VEXT)
+ c,n,r,w,h=video(f);c.release()
+ check(2<=n and 0<r<=60 and min(w,h)>=64,'Kies een film vanaf 64 pixels tot 60 fps.')
+ k=v['op'];begin=float(v.get('begin',0));duur=float(v.get('duur',0)) or min(12,n/r-begin)
+ check(0<=begin<n/r and 0<duur<=45,'Gebruik een begin binnen de video en maximaal 45 s.')
+ dur=min(n/r-begin,duur)
+ dest=W/'Bewerkt.mp4'
+ with tempfile.TemporaryDirectory(dir=D) as tmp:
+  tmp=Path(tmp);clip=tmp/'resultaat.mp4';preview=None
+  if k=='relay':
+   check(min(w,h)>=96 and max(w,h)<=960 and w*h<=530000,'RelayVSR is voor kleine bronnen tot 960 × 540 of vergelijkbaar. Kies “Herstel video” voor grotere films.')
+   fps=max(1,round(r));width=math.ceil(w/16)*16;height=math.ceil(h/16)*16
+   frames=tmp/'frames';frames.mkdir()
+   limit=min(120,int(29000000/(width*height)))
+   check(min(dur*fps,n)<=limit+.1,f'Kies voor deze resolutie een fragment van maximaal {math.floor(limit*10/fps)/10:g} s. Voeg “vanaf 0 s voor 2 s” toe.')
+   ff('-ss',begin,'-i',f,'-t',dur,'-vf',f'fps={fps},pad={width}:{height}:0:0:color=black','-threads','3',frames/'f%05d.png')
+   cnt=len(list(frames.glob('*.png')));check(cnt>=2,'Te kort voor opschalen.')
+   args=[S.parent/'sd/sd-cli.exe','-M','dgl','--script',B/'relay.dgl','--disable-image-metadata','--autodl','off','--conv-direct','off']
+   for key,val in dict(input_path='frames',output_path='groot.avi',fps=fps,dit_path=next((D/'relay').glob('relayvsr_x2*.safetensors')).as_posix(),vae_path=next((D/'relay').glob('relayvsr_flash*.safetensors')).as_posix()).items():args+=['--dgl-arg',key+'='+str(val)]
+   p=subprocess.run(args,cwd=tmp,capture_output=True,timeout=390,creationflags=subprocess.CREATE_NO_WINDOW)
+   log=(p.stdout+p.stderr).decode('utf8','replace')
+   (D/'laatste-relay.log').write_text(log[-12500:],'utf8')
+   check(p.returncode==0 and (tmp/'groot.avi').is_file(),'De Vulkan-bewerking is niet voltooid. De bron is behouden.')
+   check('AMD Radeon RX 7800 XT' in log,'Radeon niet bevestigd.')
+   ff('-i',tmp/'groot.avi','-vf',f'crop={2*w}:{2*h}:0:0','-c:v','libx264','-pix_fmt','yuv420p','-crf','16',clip)
+   label='RelayVSR 2× op de Radeon · gegenereerde details zijn schattingen'
+  elif k=='groot':
+   check(w<=1920 and h<=1920 and w*h<=2100000,'Kies een bron tot Full HD voor dubbele afmetingen.')
+   ff('-ss',begin,'-i',f,'-t',dur,'-an','-vf','scale=iw*2:ih*2:flags=bicubic','-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast','-crf','16',clip)
+   label='Bicubisch 2× · zonder gegenereerde details'
+  elif k=='herstel':
+   ff('-ss',begin,'-i',f,'-t',dur,'-an','-vf','hqdn3d=3:2:4:3,unsharp=5:5:0.6:5:5:0,scale=trunc(iw/2)*2:trunc(ih/2)*2','-pix_fmt','yuv420p','-c:v','libx264','-preset','veryfast','-crf','16',clip)
+   label='Ruisremming en verscherping met FFmpeg'
+  else:
+   import onnxruntime as rt
+   opt=rt.SessionOptions();opt.intra_op_num_threads=6
+   net=rt.InferenceSession(str(D/'diepte/model.onnx'),opt,providers=['CPUExecutionProvider'])
+   check(dur<=20,'Kies voor diepte maximaal 20 s.')
+   fps=min(15,r);c=video(f)[0];c.set(1,round(begin*r))
+   w2,h2=[max(2,round(q*min(1,1280/max(w,h))/2)*2) for q in (w,h)]
+   writer=cv2.VideoWriter(str(clip),cv2.VideoWriter_fourcc(*'mp4v'),fps,(w2,h2))
+   last=None;dec=0
+   try:
+    for i in range(max(1,round(dur*fps))):
+     while dec<round(i*r/fps):c.grab();dec+=1
+     ok,x=c.read();dec+=1
+     if not ok:break
+     x=cv2.resize(x,(w2,h2));dep,last=depth(net,x,last)
+     if k=='diepte':y=cv2.applyColorMap(np.uint8(255*dep),cv2.COLORMAP_TURBO)
+     else:
+      mask=np.clip((cv2.GaussianBlur(dep,(0,0),3)-.31)/.36,0,1)[:,:,None]
+      if k=='achter':mask=1-mask
+      y=np.uint8(x*mask+cv2.GaussianBlur(x,(0,0),max(4,w2/100))*(1-mask))
+     writer.write(y)
+     if i==0:cv2.imwrite(str(W/'diepte.png'),np.uint16(dep*65535))
+   finally:writer.release();c.release()
+   label='Depth Anything V2 Small · '+{'voor':'voorgrond scherp','achter':'achtergrond scherp','diepte':'relatieve diepte, warm is dichterbij'}[k]
+  ff('-i',clip,'-ss',begin,'-i',f,'-map','0:v:0','-map','1:a:0?','-t',dur,'-c:v','libx264','-pix_fmt','yuv420p','-crf','17','-preset','veryfast','-c:a','aac','-movflags','+faststart',dest)
+  c,count,fps,ow,oh=video(dest);c.release()
+  check(abs(count/fps-dur)<max(.55,1.3/fps) and (k not in ('relay','groot') or (ow,oh)==(w*2,h*2)),'Onverwachte duur of grootte.')
+  preview=list(sample(dest,3,750))[0][1]
+  js(W/'video.json',dict(techniek=label,begin=begin,duur=count/fps,frames=count,bron=[w,h],uitvoer=[ow,oh]))
+  return dict(text=f'**{label}** · {w} × {h} → {ow} × {oh} · {count} beelden · {count/fps:.2f} s. De bron is behouden.',**savepreview(preview))

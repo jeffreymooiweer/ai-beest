@@ -1,0 +1,115 @@
+"""Lokale zoekindex. Alleen bestanden uit de mediamap. Geen netwerk of code uit modelopslag."""
+from pathlib import Path
+import os,json,sys,time,io,re,hashlib,sqlite3
+os.environ.update(HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',TOKENIZERS_PARALLELISM='false',OMP_NUM_THREADS='7',HF_HUB_DISABLE_PROGRESS_BARS='1')
+import numpy as np
+from PIL import Image,ImageOps
+BASE=Path(__file__).parent.resolve()
+MEDIA=Path('__WERK__/Mediamap')
+INDEX=BASE/'wachtrij'/'omni-index.db'
+model=None
+def files():
+ if MEDIA.resolve()!=MEDIA or not MEDIA.is_dir():raise ValueError('Controleer de Mediamap.')
+ for parent,folders,names in os.walk(MEDIA,followlinks=False):
+  p=Path(parent)
+  folders[:]=[d for d in folders if not d.startswith('.') and (p/d).resolve()==(p/d) and (p/d).is_relative_to(MEDIA) and not (p/d).is_junction()]
+  for name in sorted(names):
+   f=p/name
+   if re.search(r'(?i)password|wachtwoord|credential|secret|cookie|token|key|auth|private|sessie|^\.|^~',name):continue
+   if f.suffix.lower() not in ('.png','.jpg','.jpeg','.webp','.txt','.md','.pdf','.mp4','.mkv','.mov','.webm'):continue
+   if f.is_file()and f.resolve()==f and 1<f.stat().st_size<=512000000:yield f
+def thumb(im):
+ im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((480,480),Image.Resampling.LANCZOS)
+ return im
+def chunks(path):
+ ext=path.suffix.lower()
+ if ext in ('.txt','.md'):
+  with path.open(encoding='utf-8-sig',errors='replace') as h:
+   for i in range(8):
+    text=h.read(1000)
+    if not text:break
+    if text.strip():yield 'blok '+str(i+1),text
+ elif ext=='.pdf':
+  import pypdfium2 as pdf
+  doc=pdf.PdfDocument(str(path))
+  try:
+   for n in range(min(len(doc),8)):
+    page=doc[n];w,h=page.get_size()
+    if min(w,h)>0:yield 'p. '+str(n+1),thumb(page.render(scale=480/max(w,h)).to_pil())
+  finally:doc.close()
+ elif ext in ('.png','.jpg','.jpeg','.webp'):
+  with Image.open(path)as im:
+   if im.width*im.height<32000000:yield 'beeld',thumb(im)
+ else:
+  import av
+  with av.open(str(path),mode='r',options={'protocol_whitelist':'file','format_whitelist':'mov,matroska,webm','enable_drefs':'0'})as movie:
+   stream=movie.streams.video[0]
+   if stream.width*stream.height>12000000:return
+   seconds=(movie.duration or 1000000)/av.time_base
+   count=min(6,1+int(seconds/8))
+   for k in range(count):
+    pos=(k+.5)/count*seconds
+    movie.seek(int(pos*av.time_base),backward=True)
+    for frame in movie.decode(stream):
+     if frame.time is not None and frame.time<pos-.4:continue
+     yield str(round(frame.time or 0,1))+' s',thumb(frame.to_image())
+     break
+def stamp(f):
+ s=f.stat();return f'{s.st_mtime_ns}-{s.st_size}'
+def encode(model,part,query=False):
+ fn=model.encode_query if query else model.encode_document
+ v=fn([part],batch_size=1,show_progress_bar=False,truncate_dim=256)[0]
+ if hasattr(v,'detach'):v=v.detach().float().cpu().numpy()
+ v=np.asarray(v,dtype=np.float32)
+ if v.ndim!=2 or v.shape[1]!=256 or not np.isfinite(v).all():raise ValueError('Onleesbare vectoren.')
+ return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-8)
+def main(job):
+ global model
+ started=time.monotonic()
+ entries={str(f.relative_to(MEDIA)):f for f in files()}
+ db=sqlite3.connect(INDEX,timeout=12)
+ db.execute('create table if not exists vectors(file text,version text,part text,vec blob,primary key(file,part))')
+ known=dict(db.execute('select distinct file,version from vectors'))
+ for name in list(known):
+  if name not in entries or stamp(entries[name])!=known[name]:
+   db.execute('delete from vectors where file=?',(name,));known.pop(name)
+ db.commit()
+ todo=[n for n in entries if n not in known]
+ search=job['job']=='zoek'
+ if search and not known:return 'Geen actuele index. Vraag eerst om de Mediamap te indexeren.'
+ if not search and not todo:return f'OmniEVIE · {len(known)} bestanden actueel in Mediamap.'
+ if model is None:
+  import torch
+  torch.set_num_threads(7)
+  from sentence_transformers import MultiVectorEncoder
+  model=MultiVectorEncoder(str(BASE/'modellen'/'omni'),device='cpu',local_files_only=True,trust_remote_code=False,model_kwargs={'dtype':torch.float32})
+ if not search:
+  failed=0;added=0
+  for name in todo[:40]:
+   if time.monotonic()-started>395:break
+   p=entries[name];key=stamp(p)
+   try:
+    pieces=[]
+    for part,item in chunks(p):
+     v=encode(model,item)
+     pieces.append((name,key,part,v.astype(np.float16).tobytes()))
+    if not pieces or stamp(p)!=key:raise ValueError('Gewijzigd of leeg')
+    with db:db.executemany('insert or replace into vectors values(?,?,?,?)',pieces)
+    added+=1
+   except Exception as e:
+    if os.getenv('QWEN_TESTLOG'):print('Niet gelezen',type(e).__name__,str(e)[:165],file=sys.stderr)
+    failed+=1
+  left=len(todo)-added
+  total=db.execute('select count(*) from vectors').fetchone()[0]
+  return f'OmniEVIE · {len(known)+added} bestanden · {total} fragmenten in Mediamap. Nieuw of bijgewerkt {added}. Ongelezen {left} (waarvan {failed} fouten).'+(' Herhaal indexeren voor resterende bestanden.' if left>failed else '')
+ q=encode(model,job['text'],True)
+ matches={}
+ for name,key,part,b in db.execute('select * from vectors'):
+  if name not in entries or stamp(entries[name])!=key:continue
+  vv=np.frombuffer(b,dtype=np.float16).reshape(-1,256).astype(np.float32)
+  score=float((q@vv.T).max(axis=1).mean())
+  if name not in matches or score>matches[name][0]:matches[name]=(score,part)
+ rows=sorted(matches,key=lambda name:-matches[name][0])[:5]
+ def nice(s):return re.sub(r'[^\w .()\\-]','_',s)[:170]
+ return 'OmniEVIE · beste overeenkomsten in Mediamap (controleer de bron)\n\n'+'\n'.join(str(i+1)+'. '+chr(96)+nice(n)+chr(96)+' · '+matches[n][1] for i,n in enumerate(rows))+('\n\nEr zijn niet-geïndexeerde bestanden.' if todo else '')
+if __name__=='__main__':print('OMNI40 '+json.dumps(main(json.load(sys.stdin)),ensure_ascii=True))

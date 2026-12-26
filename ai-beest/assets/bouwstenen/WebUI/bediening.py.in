@@ -1,0 +1,111 @@
+"""
+title: Qwen bediening
+description: Meet de lokale belasting, zet een noodstop of geef nieuwe Qwen-acties vrij.
+version: 1.0.0
+"""
+from pathlib import Path
+import sqlite3,os,re,json,time,hashlib
+from contextlib import contextmanager
+STORE=Path('/app/backend/data/qwen-werkplek')
+def owner(user):
+    if not user or not user.get('id'):raise ValueError('Geen gebruiker')
+    return hashlib.sha256(user['id'].encode()).hexdigest()
+@contextmanager
+def db():
+    STORE.mkdir(exist_ok=True,mode=0o700)
+    handle=sqlite3.connect(STORE/'werk.db',timeout=6)
+    handle.row_factory=sqlite3.Row
+    try:
+        with handle:
+            handle.execute('CREATE TABLE IF NOT EXISTS notes (uid TEXT,naam TEXT,soort TEXT,feit TEXT,datum INTEGER, PRIMARY KEY(uid,naam))')
+            handle.execute('CREATE TABLE IF NOT EXISTS routine (uid TEXT,soort TEXT,tool TEXT,ok INTEGER,fout INTEGER,last INTEGER, PRIMARY KEY(uid,soort,tool))')
+            yield handle
+    finally:handle.close()
+def question(messages):
+    for m in reversed(messages or []):
+        if m.get('role')=='user':
+            c=m.get('content','')
+            return c if isinstance(c,str) else ' '.join(t['text'] for t in c if t.get('type')=='text')
+    return ''
+def safe(text):
+    return not re.search(r'(?i)password|wachtwoord|token|secret|api.?key|bearer |https?://\S+\?|[\w.+-]+@[\w.-]+\.|[\w/-]{50}|BEGIN.+KEY|inloggegev|pin.?code',text)
+
+import httpx,asyncio
+async def meter():
+    async with httpx.AsyncClient(timeout=2,trust_env=False) as client:
+        r=await client.get('http://127.0.0.1:11435/qwen-capaciteit')
+        r.raise_for_status()
+        return r.json()
+async def wait_gpu():
+    for _ in range(90):
+        try:
+            if not (await meter()).get('beeld_bezig'):return
+        except Exception:return
+        await asyncio.sleep(2)
+    raise RuntimeError('Beeldtaak nog bezig. Probeer later opnieuw.')
+
+def reg(c):
+    c.execute('CREATE TABLE IF NOT EXISTS sessies (uid TEXT,chat TEXT,model TEXT,ctx INT,fouten INT,tijd INT,pc INT, PRIMARY KEY(uid,chat))')
+async def stats(uid):
+    out={'pc_opdrachten':'gepauzeerd' if (STORE/'STOP').exists() else 'actief','meting':time.strftime('%Y-%m-%d %H:%M:%S')}
+    try:
+        cap=await meter()
+        out.update(cap)
+        async with httpx.AsyncClient(timeout=3,trust_env=False) as c:
+            r=await c.get('http://127.0.0.1:11434/api/ps')
+            out['geladen']=[dict(model=m['name'],context=m['context_length'],model_GiB=round(m.get('size',0)/2**30,2),videogeheugen_model_GiB=round(m.get('size_vram',0)/2**30,2)) for m in r.json()['models']]
+    except Exception:out['pc']='Geen volledige meting'
+    with db() as c:
+        reg(c)
+        out['taken']=[dict(r) for r in c.execute('SELECT naam,staat,stap FROM jobs WHERE uid=? ORDER BY stamp DESC LIMIT 8',(uid,))]
+        out['recente_gereedschappen']=[dict(r) for r in c.execute('SELECT tool,ok,fout FROM routine WHERE uid=? ORDER BY last DESC LIMIT 6',(uid,))]
+        out['profielen']=[dict(r) for r in c.execute('SELECT model,ctx,fouten FROM sessies WHERE uid=? ORDER BY tijd DESC LIMIT 3',(uid,))]
+    return out
+
+async def pcstop(request,who,op):
+    from open_webui.utils.machines import get_machine_json
+    try:
+        m={'machine_id':(STORE/'modelpc').read_text().strip()}
+        r=await asyncio.wait_for(get_machine_json(request,who,m,'/execute',method='POST',body={'cwd':r'__WERK_WIN__','command':r'__APP_CLI__\python\python.exe __APP_CLI__\Tools\Regie\taak.py '+op}),8)
+        return bool(r and r.get('exit_code')==0)
+    except Exception:return False
+class Action:
+    def __init__(self):
+        self.actions=[{'id':'overzicht','name':'Qwen · overzicht'},{'id':'stop','name':'Qwen · NOODSTOP'},{'id':'vrij','name':'Qwen · weer vrijgeven'}]
+    async def action(self,body:dict,__user__:dict=None,__id__:str='',__request__=None,__event_emitter__=None):
+        uid=owner(__user__)
+        if not (STORE/'beheer').exists() or (STORE/'beheer').read_text().strip()!=uid:raise ValueError('Alleen de eigenaar van deze werkplek.')
+        count=0
+        if __id__=='stop':
+            (STORE/'STOP').write_text(str(int(time.time())))
+            with db() as c:
+                reg(c)
+                c.execute("UPDATE jobs SET staat='pauze',lease='' WHERE uid=? AND staat IN ('wacht','bezig')",(uid,))
+                ids=[r[0] for r in c.execute('SELECT chat FROM sessies WHERE uid=? AND pc=1 ORDER BY tijd DESC LIMIT 160',(uid,))]
+            gestopt=await pcstop(__request__,__user__,'stop')
+            from open_webui.models.chats import Chats
+            from open_webui.runs import list_run_ids_by_item_id,stop_run
+            client=__request__.app.state.redis
+            for cid in ids:
+                runs=await list_run_ids_by_item_id(client,cid)
+                if not runs:continue
+                chat=await Chats.get_chat_by_id_and_user_id(cid,__user__['id'])
+                if chat:
+                    for rid in await Chats.filter_run_ids_by_user_id(chat,__user__['id'],runs):
+                        await stop_run(client,rid);count+=1
+            text=f'Noodstop actief. {count} lopende pc-chats gestopt. Controleer reeds gestarte Windows-programma’s apart. De wachtrij is gepauzeerd.'
+            text+=' Lokale taakgroepen geblokkeerd.' if gestopt else ' Geen bevestiging van de lokale taakgroepen.'
+        elif __id__=='vrij':
+            vrij=await pcstop(__request__,__user__,'vrij')
+            (STORE/'STOP').unlink(missing_ok=True)
+            text='Nieuwe Qwen-acties vrijgegeven. Hervat eerder gepauzeerde taken afzonderlijk.'
+            if not vrij:text+=' Windows reageerde niet. Kies na verbinden nogmaals vrijgeven.'
+        else:
+            report=await stats(uid)
+            text='Qwen '+report['pc_opdrachten']+' · RAM vrij '+str(report.get('vrij_GiB','?'))+' GiB · '+str(len(report['taken']))+' recente taken. Vraag om werkstatus voor de details.'
+            if report.get('geladen'):
+                a=report['geladen'][0];text+=' · '+a['model'].split('/')[-1]+' · '+str(a['context'])+' tokens · '+str(a['videogeheugen_model_GiB'])+' GiB model op GPU'
+        if __event_emitter__:await __event_emitter__({'type':'notification','data':{'type':'info','content':text}})
+        return {'resultaat':text}
+
+

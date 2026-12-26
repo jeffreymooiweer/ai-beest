@@ -1,0 +1,39 @@
+from pathlib import Path
+import math,sys,numpy as np,soundfile as sf
+from scipy.signal import resample_poly
+def load(path,lim):
+ with sf.SoundFile(path) as a:
+  rate=a.samplerate
+  if a.format not in ('WAV','WAVEX','FLAC','OGG','MP3') or not (1<=a.channels<=2 and 8000<=rate<=96000 and .5<=a.frames/rate<=lim+.12):
+   raise ValueError(f'Kies mono of stereo tot {lim} seconden.')
+  y=a.read(int(rate*(lim+.12)),dtype='float32',always_2d=True)
+ if not np.isfinite(y).all() or np.max(abs(y))<.001:raise ValueError('Geen bruikbaar geluid.')
+ return y,rate
+def rate(y,r,goal):
+ d=math.gcd(r,goal)
+ return resample_poly(y,goal//d,r//d,axis=0) if r!=goal else y
+def save(p,y,r):
+ if not np.isfinite(y).all():raise ValueError('Ongeldig geluid.')
+ sf.write(p,y/max(1.,float(abs(y).max())/.97),r,subtype='PCM_16')
+if __name__=='__main__':
+ op=sys.argv[1]
+ a,r=load(sys.argv[2],int(sys.argv[4]))
+ if op=='in':
+  save(sys.argv[3],rate(a,r,48000),48000)
+ if op=='mix':
+  b,s=load(sys.argv[5],int(sys.argv[4]))
+  b=rate(b,s,r)
+  n=min(len(a),len(b))
+  if n<len(a)*.94 or b.std()<.0003:raise ValueError('Onvolledige begeleiding')
+  c=np.zeros((len(a),2),np.float32)
+  c[:n]=b[:n]*min(4.0,float(a.std()/b.std())*.82)
+  save(sys.argv[3],a+c,r)
+ if op=='preview':save(sys.argv[3],rate(a,r,24000),24000)
+ if op=='spraak':
+  b,s=load(sys.argv[5],int(sys.argv[4]))
+  x=a.mean(axis=1);y=rate(b.mean(axis=1),s,r)
+  N=min(len(x),len(y))
+  score=float(np.corrcoef(x[:N],y[:N])[0,1])
+  if not (np.isfinite(score) and score>.38 and y.std()>.15*x.std() and y.std()>.002 and len(y)>.94*len(x)):
+   raise ValueError('Te grote afwijking. De oorspronkelijke opname blijft behouden.')
+  save(sys.argv[3],y,r)

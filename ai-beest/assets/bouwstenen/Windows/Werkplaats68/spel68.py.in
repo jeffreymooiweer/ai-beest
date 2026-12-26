@@ -1,0 +1,89 @@
+from bouwen import *
+def instellingen(q):
+ s=schoon(q)
+ m=re.search(r'(\d+) (?:gouden |rode |gele |groene |blauwe )?(?:kristallen|diamanten|munten|sterren|edelstenen|voorwerpen|sleutels)',s)
+ n=int(m[1])if m else 5
+ eis(1<=n<=12,'Kies 1 t/m 12 kristallen voor het verzamelspel.')
+ eis(not re.search(r'\b(?:schietspel|schiet|racespel|racegame|multiplayer|voetbal|platformer|vijanden|monsters|race|puzzelspel|2d|schaak)\b',s),'De lokale spelbouwer ondersteunt een 3D-verzamelspel met een poort. Geef een thema en 1 tot 12 kristallen.')
+ themes=[('ijs|sneeuw|winter','IJSBAAI','#2d658d','#85fff4'),('bos|jungle','BOSWACHT','#24625d','#fada5d'),('woestijn|zand','ZONNEPOORT','#b67046','#77ffff'),('ruimte|maan|neon','MAANPOORT','#514685','#ff85e9')]
+ title,col,g=next(((name,c,u)for pat,name,c,u in themes if re.search(pat,s)),('HAVENLICHT','#225a70','#ffbe44'))
+ for k,colour in [('rode','#ff593e'),('gele','#ffda41'),('blauwe','#53beff'),('groene','#66ffc7')]:
+  if k in s:g=colour
+ coords=[(-6,-3.3),(5.9,3.8),(2,-2.7),(-4.3,1.2),(6,-2.8),(-5.4,3.5),(0,.1),(2.3,2.4),(-1.6,-2.8),(6,.2),(-6.3,-.5),(3.1,-.74)]
+ walls=[(-3.4,-1.2,3.7,.5),(4.05,-1.6,.6,3.2),(-2.6,2.8,.55,2.4),(4.5,2.2,2.4,.46)]
+ if 'moeilijk' in s or 'doolhof' in s:walls.extend([(.5,1.5,2.6,.45),(-5,2.5,1.4,.42),(-2.9,-3.2,.48,1.9)])
+ if 'makkelijk' in s:walls=walls[:2]
+ from collections import deque
+ queue=deque([(0,15)]);seen=set()
+ while queue:
+  x,z=queue.popleft()
+  if (x,z) in seen or abs(x)>28 or abs(z)>18:continue
+  if any(abs(x/4-u)<w/2+.32 and abs(z/4-v)<h/2+.32 for u,v,w,h in walls):continue
+  seen.add((x,z));queue.extend([(x+1,z),(x-1,z),(x,z-1),(x,z+1)])
+ eis(all((round(x*4),round(z*4))in seen for x,z in coords[:n]+[(0,-4.4)]),'Het niveau heeft geen vrije route. Kies een andere indeling.')
+ start=(0,15);steps=[]
+ for a,b in coords[:n]+[(0,-4.5)]:
+  doel=(round(a*4),round(b*4))
+  queue=deque([start]);parents={start:None}
+  while queue:
+   pt=queue.popleft()
+   if pt==doel:break
+   x,z=pt
+   for nxt in [(x+1,z),(x-1,z),(x,z+1),(x,z-1)]:
+    if nxt in seen and nxt not in parents:parents[nxt]=pt;queue.append(nxt)
+  pt=doel;walk=[]
+  while pt!=start:
+   walk.append([pt[0]/4,pt[1]/4]);pt=parents[pt]
+  steps.extend(walk[::-1]);start=doel
+ return dict(soort='spel',pad=steps,titel=title,kleur=g,vloer=col,posities=coords[:n],obstakels=walls,routepunten=len(seen))
+def maakspel(folder,source,cfg):
+ p=folder/'Godot';p.mkdir()
+ def put(name,s):(p/name).write_text(s,'utf8')
+ put('project.godot','''config_version=5
+[application]
+config/name="Werkplaats68"
+run/main_scene="res://wereld.tscn"
+boot_splash/show_image=false
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+''')
+ put('wereld.tscn','''[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://wereld.gd" id="1"]
+
+[node name="Wereld" type="Node3D"]
+script = ExtResource("1")
+''')
+ put('wereld.gd',(B/source).read_text('utf8').replace('__CONFIG__',json.dumps(cfg,ensure_ascii=True,separators=(',',':'))))
+ put('export_presets.cfg','''[preset.0]
+name="Windows Desktop"
+platform="Windows Desktop"
+runnable=true
+dedicated_server=false
+export_filter="all_resources"
+include_filter=""
+exclude_filter=""
+export_path="../Start.exe"
+script_export_mode=1
+
+[preset.0.options]
+binary_format/embed_pck=false
+binary_format/architecture="x86_64"
+''')
+ put('Lees-mij.txt','Open project.godot in Godot 4.8. Start met F5. De zelfstandige Windows-versie blijft op de Windows-pc in dezelfde projectmap naast de map Godot.\\nGodot Engine onder de MIT-licentie. Licentie, auteurs en bijdragen van derden staan op https://godotengine.org/license/ en https://github.com/godotengine/godot/blob/4.8-stable/COPYRIGHT.txt\\n'.replace('\\n','\n'))
+ exe([GD,'--headless','--path',p,'--export-pack','Windows Desktop',folder/'Start.pck'],'GodotExport',75)
+ check((folder/'Start.pck').is_file(),'De Windows-export ontbreekt.')
+ shutil.copyfile(D/'godot/windows_release_x86_64.exe',folder/'Start.exe')
+ exe([folder/'Start.exe','--windowed','--position','-7000,-7000','--resolution','1280x720','--audio-driver','Dummy','--disable-vsync','--','--proef'],'GodotTest',45)
+ check((folder/'spelproef.json').is_file() and (folder/'voorbeeld.png').is_file(),'Er is geen bewijs van de Windows-startproef.')
+ return load(folder/'spelproef.json')
+def ontwerp_spel(folder,m):
+ r=maakspel(folder,'spel.gd',m)
+ check(r.get('gewonnen') and r.get('muur') and r.get('poort_dicht') and r.get('poort_open') and r.get('gevonden')==len(m['posities']),'De controles in de spelwereld zijn mislukt.')
+ return '**'+m['titel']+'** · Godot 4.8 · '+str(r['gevonden'])+' kristallen. Botsing, vergrendelde poort en winst zijn getest. Gebruik WASD of de pijltjes, R voor herstart en Esc om te sluiten.\n\nWindows-versie op de pc in '+chr(96)+str(folder/'Start.exe')+chr(96)+'. De ZIP bevat het bewerkbare Godot-project.'

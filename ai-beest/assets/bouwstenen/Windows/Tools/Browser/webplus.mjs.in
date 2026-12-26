@@ -1,0 +1,117 @@
+import { chromium } from 'playwright'
+import { lookup } from 'node:dns/promises'
+import path from 'node:path'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import ipaddr from 'ipaddr.js'
+import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream, constants } from 'node:fs'
+const root=String.raw`__WERK_WIN__`
+const [op,src,...args]=process.argv.slice(2)
+const fail=(msg)=>{throw Error(msg)}
+const hash=async(p)=>{let h=createHash('sha256');for await(const chunk of createReadStream(p))h.update(chunk); return h.digest('hex')}
+const cache=new Map()
+async function valid(input){
+  let u=new URL(input)
+  if (u.protocol!=='https:'||u.port||u.username||u.password||input.length>2048) fail('Alleen publieke HTTPS-websites zonder inloggegevens')
+  if(!cache.has(u.hostname)){
+    const ips=await lookup(u.hostname,{all:true})
+    if(!ips.length||ips.some(a=>ipaddr.process(a.address).range()!=='unicast')) fail('Alleen openbare adressen')
+    cache.set(u.hostname,true)
+  }
+  return u
+}
+async function folder(name){
+ const dir=path.join(root,name)
+ await fs.mkdir(dir,{recursive:true})
+ if((await fs.realpath(dir)).toLowerCase()!==dir.toLowerCase())fail('Geen omgeleide werkmappen')
+ return dir
+}
+function cell(v){
+ let s=v.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,3000)
+ if(/^[=+@\-]/.test(s))s="'"+s
+ return '"'+s.replaceAll('"','""')+'"'
+}
+async function run(){
+ if(!['lezen','tabel','download'].includes(op)||!src||args.length>3)fail('qweb.cmd lezen URL [URL2 URL3 URL4] | tabel URL [nummer] | download URL [exacte linktekst]')
+ const urls=op==='lezen'?[src,...args]:[src]
+ for(const target of urls)await valid(target)
+ const browser=await chromium.launch({channel:'chrome',headless:true})
+ const ctx=await browser.newContext({acceptDownloads:op==='download',serviceWorkers:'block'})
+ ctx.setDefaultTimeout(11000)
+ const received=[]
+ ctx.on('page',p=>p.on('download',d=>{received.push(d); if(received.length>1)d.cancel().catch(()=>{})}))
+ await ctx.route('**/*',async r=>{
+  const req=r.request()
+  if(!['GET','HEAD'].includes(req.method())||['media','font','websocket'].includes(req.resourceType()))return r.abort()
+  try {await valid(req.url());await r.continue()}catch{await r.abort().catch(()=>{})}
+ })
+ try{
+   return await Promise.all(urls.map(async target=>{
+    let p=await ctx.newPage()
+    let response=await p.goto(target,{waitUntil:'domcontentloaded',timeout:24000}).catch(e=>{if(op!=='download'||!/Download is starting/i.test(e.message))throw e})
+    if(response&&response.status()>=400)fail('HTTP '+response.status())
+    const title=await p.title().catch(()=>'')
+    const data={url:(p.url()==='about:blank'?target:p.url()).split('?')[0],titel:title}
+    if(op==='lezen'){
+      await p.waitForTimeout(650)
+      data.tekst=(await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1800)
+      data.links=await p.locator('a[href]').evaluateAll(ls=>ls.filter(a=>a.innerText?.trim()&&a.href.startsWith('https://')).slice(0,12).map(a=>[a.innerText.trim().slice(0,65),a.href.split('?')[0].slice(0,140)]))
+      return data
+    }
+    if(op==='tabel'){
+      let index=Number(args[0]||1)
+      if(!Number.isInteger(index)||index<1||index>100)fail('Kies een tabelnummer van 1 tot 100')
+      const table=p.locator('table').nth(index-1)
+      await table.waitFor({state:'visible'})
+      let rows=await table.evaluate(t=>Array.from(t.rows).slice(0,1001).map(r=>Array.from(r.cells).slice(0,61).map(c=>c.innerText.trim().slice(0,3000))))
+      if(!rows.length||rows.length>1000||rows.some(r=>r.length>60))fail('Tabel leeg of groter dan 1000 bij 60')
+      let f=path.join(await folder('Tabellen'),'tabel-'+randomUUID().slice(0,8)+'.csv')
+      await fs.writeFile(f,'\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),{flag:'wx'})
+      return {...data,regels:rows.length,eerste:rows.slice(0,5).map(r=>r.join(' | ').slice(0,280)),bestand:f}
+    }
+    const note=args.join(' ')
+    const dir=await folder('Downloads')
+    if(note&&!received.length){
+      const item=p.getByRole('link',{name:note,exact:true})
+      await item.waitFor({state:'visible'})
+      if(await item.count()!==1)fail('Geen unieke link')
+      const href=await item.getAttribute('href')
+      const resolved=await valid(new URL(href,p.url()).href)
+      if(/^[\w .+()-]+\.(?:exe|msi|zip|pdf|msix)$/i.test(note)){
+        for(const parent of [dir,path.join(os.homedir(),'Downloads')]){
+         const f=path.join(parent,note), stat=await fs.lstat(f).catch(()=>null)
+         if(stat?.isFile()&&stat.size>0)return {...data,status:'reeds aanwezig, geen nieuwe download. Verifieer herkomst.',bestand:f,bytes:stat.size,sha256:await hash(f)}
+        }
+      }
+      if(!received.length)await item.click({timeout:8000})
+    }
+    for(let i=0;i<120&&!received.length;i++)await new Promise(r=>setTimeout(r,200))
+    if(!received.length)fail('Geen download waargenomen. Controleer de pagina. Niet blind herhalen.')
+    const d=received[0]
+    const u=await valid(d.url())
+    let name=d.suggestedFilename()
+    if(!/^[a-zA-Z0-9][a-zA-Z0-9._ +()-]{0,156}\.(exe|msi|zip|pdf|msix|xlsx|csv|docx|png|jpg|webp|txt|7z)$/i.test(name)||/^(CON|PRN|AUX|NUL|COM\d|LPT\d)\./i.test(name))fail('Onverwachte bestandsnaam of type')
+    const tmp=await d.path()
+    const size=(await fs.stat(tmp)).size
+    if(!size||size>2147483648)fail('Bestand leeg of groter dan 2 GiB')
+    const f=path.join(dir,name)
+    const sha=await hash(tmp)
+    const candidate=path.join(os.homedir(),'Downloads',name)
+    const previous=await fs.lstat(candidate).catch(()=>null)
+    if(previous?.isFile()&&previous.size===size&&await hash(candidate)===sha){
+      return {...data,status:'reeds aanwezig, identieke download niet opnieuw opgeslagen',bron:u.origin+u.pathname,bestand:candidate,bytes:size,sha256:sha}
+    }
+    let status='voltooid'
+    try{await fs.copyFile(tmp,f,constants.COPYFILE_EXCL)}catch(e){
+       if(e.code!=='EEXIST'||!(await fs.lstat(f)).isFile()||sha!==await hash(f))throw e
+       status='ongewijzigd, identiek'
+    }
+    if(sha!==await hash(f))fail('Opslagcontrole mislukt')
+    // Restore Windows internet origin metadata even on the Playwright copy.
+    if(status==='voltooid')await fs.writeFile(f+':Zone.Identifier','[ZoneTransfer]\r\nZoneId=3\r\nHostUrl='+u.origin+u.pathname+'\r\nReferrerUrl='+data.url+'\r\n')
+    return {...data,status,bron:u.origin+u.pathname,bestand:f,bytes:size,sha256:sha}
+   }))
+ }finally{await ctx.close();await browser.close()}
+}
+run().then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error('Fout: '+e.message.split('\n')[0].slice(0,220));process.exitCode=2})

@@ -1,0 +1,27 @@
+from maten import *
+def kamer(q):
+ s=schoon(q)
+ eis(not re.search(r'\b(?:ramen|raam|verdiepingen|trap|badkamerindeling|dubbele|schuifpui|deuren|meubels|rechts|linkerwand|achterwand)\b',s),'De schaaltekening ondersteunt één rechthoekige ruimte met een deuropening in de voorwand. Geef buitenmaten en de deurbreedte.')
+ dims3=dims(s)
+ a=dims3 or dims(s,2)
+ if a is None:
+  a=[maat(s,'breedte|breed','de buitenbreedte'),maat(s,'diepte|diep|lengte|lang','de buitendiepte')]
+ w,h=a[:2];t=a[2] if dims3 else maat(s,'wandhoogte|hoogte|hoog')
+ wall=maat(s,'wanddikte|muurdikte|wanden van|muren van')
+ door=maat(s,'deurbreedte|deuropening|deur|doorgang')
+ hoog=maat(s,'deurhoogte')
+ pos=maat(s,'linkerkant deur|vanaf links|uit de linkerhoek')
+ defaults=[]
+ if door is None:raise ValueError('Hoe breed is de vrije deuropening? Geef ook de buitenmaten van de kamer, bijvoorbeeld 6 × 4 m met deur 90 cm.')
+ if wall is None:wall=120;defaults.append('wand 120 mm')
+ if t is None:t=2600;defaults.append('hoogte 2600 mm')
+ if hoog is None:hoog=2100;defaults.append('deurhoogte 2100 mm')
+ if pos is None:pos=(w-door)/2;defaults.append('deur in het midden')
+ eis(1200<=min(w,h)<=max(w,h)<=50000 and 1900<=t<=8000 and 40<=wall<=700 and 2*wall<min(w,h),'Controleer de buitenmaten en wanddikte. Gebruik bijvoorbeeld 6 x 4 meter, hoogte 260 cm.')
+ eis(300<=door<=8000 and wall<pos and pos+door<w-wall and 1200<hoog<t,'De doorgang past niet in de wand of raakt een hoek. Geef de breedte en hoogte van de deur opnieuw.')
+ return dict(soort='kamer',w=w,h=h,t=t,wand=wall,deur=door,deurhoogte=hoog,links=pos,aannames=defaults,netto_m2=round((w-2*wall)*(h-2*wall)/1e6,3))
+def teken(folder,m):
+ from bouwen import exe,CP,B,load
+ exe([CP,'-I',B/'teken68.py',folder],'Bouwmodel',95)
+ r=load(folder/'metingen.json')
+ return ('**Plattegrond** · buitenwerks %g × %g mm · netto vloer %g m² · deuropening %g mm.'%(m['w'],m['h'],m['netto_m2'],m['deur'])+'\n\n'+('Aangenomen ' + ', '.join(m['aannames'])+'. 'if m['aannames']else '')+'IFC en DXF opnieuw gemeten. In de ZIP staan ook een GLB en COLLADA voor SketchUp. Concept voor één ruimte, zonder constructieve toets.')

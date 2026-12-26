@@ -1,0 +1,40 @@
+from pathlib import Path
+import ctypes,json,os
+from PIL import Image,ImageDraw
+BASE=Path(r'__APP_WIN__\Atelier48\modellen')
+def mirage(image):
+ # Only the native local image recognition API. No background service.
+ c=ctypes
+ lib=c.CDLL(str(BASE/'libcactus.dll'))
+ p,i=c.c_char_p,c.c_int
+ lib.cactus_load.argtypes=[p,c.c_uint64]
+ lib.cactus_describe.argtypes=[p,i,i,p,p,p,p,i]
+ weights=(BASE/'mirage.cact').read_bytes()
+ if lib.cactus_load(weights,len(weights))<0 or not lib.cactus_models()&4:raise ValueError('Mirage is niet geladen.')
+ if 'A' in image.getbands():
+  image=Image.alpha_composite(Image.new('RGBA',image.size,'white'),image.convert('RGBA'))
+ im=image.convert('RGB')
+ im.thumbnail((2048,2048),Image.Resampling.LANCZOS)
+ out=c.create_string_buffer(16*1024*1024)
+ if lib.cactus_describe(im.tobytes(),im.width,im.height,b'{}',None,None,out,len(out))<0:raise ValueError('Het schermbeeld kon niet worden gelezen.')
+ blob=json.loads(out.value)
+ return blob.get('text') or []
+def locaties(im,zoek):
+ def norm(s):return ' '.join(s.casefold().split())
+ target=norm(zoek)
+ if not 1<=len(target)<=60:raise ValueError('Geef één kort label.')
+ punten=[]
+ for x in mirage(im):
+  if norm(x.get('string',''))!=target:continue
+  r=x.get('bbox',[])
+  if len(r)!=4 or not 0<=r[0]<r[2]<=1000 or not 0<=r[1]<r[3]<=1000:continue
+  punten.append(tuple(round(k*im.size[j%2]/1000)for j,k in enumerate(r)))
+ return punten
+def markeer(im,r):
+ p=im.convert('RGBA').copy()
+ draw=ImageDraw.Draw(p);d=max(2,min(p.size)//300)
+ for x,y,a,b in r:
+  for offset,col in [(3,'#151931'),(2,'#ffb400'),(1,'#151931')]:
+   k=offset*d
+   draw.rectangle([x-k,y-k,a+k,b+k],outline=col,width=d)
+ return p

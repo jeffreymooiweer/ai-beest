@@ -1,0 +1,99 @@
+from regie import *
+import ast,html
+def git(folder,*args):
+ return run([GIT,'-c','core.hooksPath=NUL','-c','core.autocrlf=false','-C',folder,*args],cwd=folder).stdout.strip()
+def trusted(v):
+ name=v['project']; p=project(name)
+ meta=json.loads((APP/'vertrouwd.json').read_text('utf-8')).get(name)
+ check(meta,'Geen geregistreerde proefapp. Gebruik een werkboom en het normale programmeergereedschap.')
+ check(git(p,'rev-parse','HEAD')==meta['commit'] and not git(p,'status','--porcelain'),'Geen schone geregistreerde versie.')
+ for f,h in meta['hash'].items():check(digest(safe(p/f).read_bytes())==h,'Verouderde bronversie')
+ check(re.fullmatch('[a-f0-9]{16}',v['ref']),'Ongeldige werkreferentie')
+ w=safe(directory('Werkbomen')/(name+'-'+v['ref']))
+ return p,w,meta
+def symbols(v):
+ p=project(v['project'])
+ key=v.get('symbool','')
+ check(re.fullmatch(r'[\w$]{0,62}',key),'Onjuiste symboolnaam')
+ return json.loads(run([NODE,APP/'symbolen.cjs',key],cwd=p).stdout)
+def ref(row):
+ return row['aantal']*row['prijs']+row['vervoer']-row['korting']
+def verify(rows,measurements):
+ check(len(measurements)==2*len(rows),'Onvolledige schermmeting')
+ return [m for m in measurements if m['api']!=ref(rows[m['i']]) or m['scherm']!=ref(rows[m['i']]) or m['overflow'] or m['fouten']]
+def diagnose(v):
+ p,w,meta=trusted(v)
+ check(not w.exists(),'Werkboom bestaat al, eerst status controleren')
+ git(p,'worktree','add','-b','qwen/'+w.name,str(w),'HEAD')
+ for f,h in meta['hash'].items():check(digest(safe(w/f).read_bytes())==h,'Werkboom wijkt af')
+ rows=json.loads((w/'prijslijst.json').read_text())
+ data=js('dynamisch.mjs',w,'voor',timeout=35)
+ errors=verify(rows,data)
+ check(errors,'Geen aantoonbare fout')
+ report=dict(basis=meta['commit'],regels=rows,metingen=data,verwacht=[ref(r) for r in rows])
+ (w/'voor.json').write_text(json.dumps(report),encoding='utf-8')
+ s=symbols(v)
+ return dict(map=str(w),bestanden={f:(w/f).read_text('utf-8') for f in ('view.js','server.js','Handleiding.md')},prijsregels=rows,verschillen=errors[:4],verwacht=report['verwacht'],koppelingen=[r for r in s['symbolen'] if r['naam'] in ('kosten','toon')])
+def change(v):
+ p,w,meta=trusted(v)
+ for f,h in meta['hash'].items():check(digest(safe(w/f).read_bytes())==h,'Aangepaste werkboom, geen automatische herhaling')
+ proposal=v['wijziging']
+ f=proposal['bestand'];expr=proposal['formule'].strip().removeprefix('return ').rstrip(';')
+ check(f in ('server.js','view.js') and re.fullmatch(r'[A-Za-z0-9()+ \-*/]{2,100}',expr),'Alleen een rekenexpressie voor een van de twee functies.')
+ args=['aantal','prijs','vervoer','korting'] if f=='server.js' else ['totaal','vervoer']
+ check(not re.search(r'//|/\*|\*\*|\+\+|--',expr),'Geen andere operatoren of commentaar')
+ for n in ast.walk(ast.parse(expr,mode='eval')):
+  check(isinstance(n,(ast.Expression,ast.BinOp,ast.Load,ast.Name,ast.Add,ast.Sub,ast.Mult,ast.Div)) and (not isinstance(n,ast.Name) or n.id in args),'Alleen bekende rekenvariabelen, geen uitvoerbare code')
+ rep=json.loads(safe(w/'voor.json').read_text('utf-8'))
+ rows=json.loads((w/'prijslijst.json').read_text())
+ idx=proposal['proef']
+ check(type(idx) is int and 0<=idx<len(rows),'Onbekende voorbeeldregel')
+ row=rows[idx];ex=ref(row)
+ trial="import {test} from 'node:test'\nimport assert from 'node:assert/strict'\nimport {kosten} from './server.js'\nimport {toon} from './view.js'\n"
+ trial+='test("prijslijst regel '+str(idx+1)+' API en scherm",()=>{const v=kosten('+','.join(str(row[k]) for k in ('aantal','prijs','vervoer','korting'))+');assert.equal(v,'+str(ex)+');assert.equal(toon(v,'+str(row['vervoer'])+'),'+str(ex)+')})\n'
+ testfile=safe(w/'prijslijst.test.js')
+ with testfile.open('x',encoding='utf-8') as fp:fp.write(trial)
+ def tests():
+  return run([NODE,'--test','basis.test.js','prijslijst.test.js'],cwd=w,ok=False,timeout=18)
+ pre=tests()
+ check(pre.returncode==1 and ('ERR_ASSERTION' in pre.stdout or 'AssertionError' in pre.stdout),'De nieuwe test toont de fout niet aan.')
+ (w/'rood.log').write_text(pre.stdout,encoding='utf-8')
+ file=w/f
+ replacement,n=re.subn(r'return [^;\n]+;',lambda _:'return '+expr+';',file.read_text('utf-8'))
+ check(n==1,'Wijziging is niet uniek')
+ file.write_bytes(replacement.encode())
+ post=tests();(w/'groen.log').write_text(post.stdout,encoding='utf-8')
+ check(post.returncode==0,'De wijziging lost de fout niet op. Origineel ongewijzigd.')
+ after=js('dynamisch.mjs',w,'na',timeout=42)
+ check(not verify(rows,after),'Niet alle prijsregels kloppen op de server of in de browser.')
+ (w/'na.json').write_text(json.dumps(after),encoding='utf-8')
+ git(w,'add','--intent-to-add','--','prijslijst.test.js')
+ (w/'wijziging.patch').write_text(git(w,'diff','--','prijslijst.test.js',f)+'\n',encoding='utf-8')
+ check(not git(p,'status','--porcelain'),'Originele projectmap niet meer schoon')
+ result=dict(voltooid=True,project=p.name,origineel_schoon=True,werkboom=str(w),gewijzigd=f,formule=expr,regressie='eerst gefaald, daarna beide tests geslaagd',schermen=[390,1280],prijscontroles=len(after),bedragen=[ref(r) for r in rows],patch='wijziging.patch')
+ if v.get('excel'):
+  from openpyxl import Workbook,load_workbook
+  from openpyxl.styles import Font,PatternFill
+  book=Workbook();s=book.active;s.title='Vergelijking'
+  vals=[['Regel','Aantal','Stuksprijs','Vervoer','Korting','Voor','Na','Verschil']]
+  before=rep['metingen']
+  for i,r in enumerate(rows):
+   old=before[i]['scherm']
+   vals.append([i+1,*[r[k] for k in ('aantal','prijs','vervoer','korting')],old,ref(r),ref(r)-old])
+  for row in vals:s.append(row)
+  for col in 'ABCDEFGH':s.column_dimensions[col].width=15
+  for c in s[1]:c.fill=PatternFill('solid',fgColor='124C56');c.font=Font(color='FFFFFF',bold=True)
+  for row in s.iter_rows(min_row=2,min_col=3):
+   for c in row:c.number_format='"€" #,##0.00;[Red]("€" #,##0.00)'
+  s.freeze_panes='C2';s.auto_filter.ref=s.dimensions
+  dest=safe(w/'Offertecontrole.xlsx')
+  with dest.open('xb') as h:book.save(h)
+  wb=load_workbook(dest,read_only=True);check([list(r) for r in wb.active.values]==vals,'Controle Excel mislukt');wb.close()
+  result['excel']=str(dest)
+ if v.get('toon'):
+  page=safe(w/'Controle.html')
+  page.write_text('<!doctype html><meta charset="utf-8"><title>Controle offerte</title><style>body{margin:4%;font:17px system-ui;color:#12383a;background:#e8f4ef}section{display:flex;gap:2%;flex-wrap:wrap}img{width:100%}article{width:min(44vw,720px);background:white;padding:8px}small{color:#175b54}a{color:#04563c}</style><small>QWEN • PROJECTCONTROLE</small><h1>Offerte vóór en na herstel</h1><p>Vier prijsregels gecontroleerd in de API en op twee schermbreedtes. De oorspronkelijke projectmap is ongewijzigd.</p><section><article>Voor<img src="voor-1280.png"></article><article>Na<img src="na-1280.png"></article></section><p>Bedragen volgens de prijslijst &nbsp; '+', '.join('€ '+str(ref(r)) for r in rows)+'</p>'+('<a href="Offertecontrole.xlsx">Open het Excel-overzicht</a>' if v.get('excel') else ''),encoding='utf-8')
+  result['demonstratie']=str(page)
+  os.startfile(str(page))
+ return result
+actions={'symbolen':symbols,'diagnose':diagnose,'pasaan':change}

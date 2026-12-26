@@ -1,0 +1,58 @@
+from pathlib import Path
+import sys,json,math
+folder=Path(sys.argv[1])
+m=json.loads((folder/'maten.json').read_text('utf8'))
+D=Path('__MODELLEN__/Werkplaats68')
+sys.path.insert(0,str(D/'MAC-onderzoek/packages/cadpy/src'))
+from cadpy.step_scene import load_step_scene_cached,mesh_step_scene,extract_selectors_from_scene,SelectorOptions,SelectorProfile
+from cadpy.analysis import _table_rows
+import trimesh as tr,ezdxf
+a=load_step_scene_cached(folder/'ontwerp.step')
+mesh_step_scene(a,linear_deflection=0.1,angular_deflection=0.1,relative=True)
+desc=extract_selectors_from_scene(a,cad_ref='qa',profile=SelectorProfile.ARTIFACT,options=SelectorOptions(linear_deflection=.1,angular_deflection=.1)).manifest
+b=desc['bbox'];dim=[b['max'][i]-b['min'][i] for i in range(3)]
+from OCP.STEPControl import STEPControl_Reader
+from OCP.Bnd import Bnd_Box
+from OCP.BRepBndLib import BRepBndLib
+reader=STEPControl_Reader()
+assert reader.ReadFile(str(folder/'ontwerp.step'))==1
+reader.TransferRoots();bb=Bnd_Box()
+BRepBndLib.AddOptimal_s(reader.OneShape(),bb,False,False)
+co=bb.Get();tri=dim;dim=[co[i+3]-co[i] for i in range(3)]
+assert all(abs(x-m[k])<.001 for x,k in zip(dim,'wht')),(b,dim)
+assert all(abs(x-y)<max(.05,y*.002) for x,y in zip(tri,dim)),(tri,dim)
+fac=_table_rows(desc,'faces','faceColumns')
+assert len(fac)>=3
+mesh=tr.load_mesh(folder/'ontwerp.stl',process=True)
+vol=json.loads((folder/'stepcontrole.json').read_text('utf8'))['volume_mm3']
+assert abs(abs(mesh.volume)-vol)<max(.01,vol*.004)
+if 'delen' in m:
+ parts=sorted((folder/'Onderdelen').glob('*.stl'))
+ assert len(parts)==len(m['delen'])
+ for item,op in zip(parts,m['delen']):
+  sub=tr.load_mesh(item,process=True)
+  assert sub.is_watertight and all(abs(x-y)<.001 for x,y in zip(sub.extents,op[2]))
+  assert abs(sub.volume-math.prod(op[2]))<max(.01,sub.volume*1e-5)
+ if not mesh.is_watertight:(folder/'ontwerp.stl').unlink()
+if 'p' in m or 'wand' in m:
+ assert mesh.is_watertight
+ mesh.apply_translation([-m['w']/2,-m['h']/2,0]);mesh.apply_scale(.001)
+ mesh.apply_transform(tr.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
+ mesh.visual.face_colors=[32,166,155,255]
+ mesh.export(str(folder/'ontwerp.glb'))
+ doc=ezdxf.new('R2010',units=4);ms=doc.modelspace()
+ doc.layers.add('CONTOUR',color=7);doc.layers.add('BORING',color=4)
+ w,h=m['w'],m['h'];C={'layer':'CONTOUR'}
+ if m['soort']=='flens':ms.add_circle((w/2,w/2),w/2,dxfattribs=C)
+ else:ms.add_lwpolyline([(0,0),(w,0),(w,h),(0,h)],close=True,dxfattribs=C)
+ if 'wand' in m:
+  b=m['wand']
+  if m['soort']=='bakje':ms.add_lwpolyline([(b,b),(w-b,b),(w-b,h-b),(b,h-b)],close=True,dxfattribs=C)
+  else:ms.add_line((0,h-b),(w,h-b),dxfattribs=C)
+ for pt in m.get('p',[]):ms.add_circle(pt,m['d']/2,dxfattribs={'layer':'BORING'})
+ path=folder/('boorplan.dxf'if 'p' in m else 'bovenaanzicht.dxf')
+ doc.saveas(path)
+ d=ezdxf.readfile(path);assert not d.audit().has_errors and d.units==4
+ holes=d.modelspace().query('CIRCLE[layer=="BORING"]')
+ assert len(holes)==len(m.get('p',[])) and all(math.dist((c.dxf.center.x,c.dxf.center.y,c.dxf.radius),(*p,m['d']/2))<1e-5 for p,c in zip(m.get('p',[]),holes))
+(folder/'mac-controle.json').write_text(json.dumps(dict(onderdeel='Multi-Agent CAD / cadpy',commit=(D/'MAC-onderzoek/commit.txt').read_text(),vlakken=len(fac),voorbeeld_mm=tri,afmetingen_mm=dim,stl_volume=mesh.volume*(1e9 if 'p' in m or 'wand' in m else 1),stl_gesloten=bool(mesh.is_watertight) if 'delen'not in m else True,losse_stl=len(m.get('delen',[])),samengesteld_stl_meegeleverd=(folder/'ontwerp.stl').exists()),indent=2),'utf8')

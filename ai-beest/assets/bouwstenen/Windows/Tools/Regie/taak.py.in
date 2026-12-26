@@ -1,0 +1,96 @@
+"""Acties via de bestaande Open WebUI-automatisering. Eén procesgroep per opdracht."""
+import os,sys,subprocess,re,hashlib,time,ctypes,json,uuid
+from pathlib import Path
+from ctypes import wintypes as W
+root=Path(r'__WERK_WIN__')
+base=root/'Taakbeheer'
+base.mkdir(exist_ok=True)
+if base.resolve()!=base:raise ValueError('Omgeleide map')
+def require(test,reason):
+ if not test:raise RuntimeError(reason)
+def checked(path):
+ require(path.resolve()==path and path.is_relative_to(base),'Onveilige taakmap')
+ return path
+def emit(path,data):
+ tmp=checked(path.with_suffix('.'+uuid.uuid4().hex+'.tmp'))
+ with tmp.open('x',encoding='utf-8') as f:
+  json.dump(data,f);f.flush();os.fsync(f.fileno())
+ if path.exists():raise RuntimeError('Geen dubbele rapporten')
+ tmp.rename(path)
+def get(f):
+ return json.loads(checked(f).read_text('utf-8'))
+def valid(project):
+ require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}',project),'Ongeldige projectnaam')
+ p=root/project
+ require(p.resolve()==p and (p/'.git').is_dir(),'Geen bestaande Git-map')
+ return p
+def work(project,ref,step):
+ if sys.stdin.readline().strip()!='begin':return 1
+ p=valid(project)
+ if step=='proef':
+  time.sleep(18);print('proef afgerond');return 0
+ if step=='0':
+  args=[sys.executable,str(Path(__file__).resolve().parents[1]/'qproject.py'),'index',project]
+ elif step=='1':
+  args=[r'C:\Program Files\nodejs\node.exe','--test','--test-reporter=spec']
+ else:raise ValueError('Onbekende taakstap')
+ proc=subprocess.run(args,cwd=p,capture_output=True,encoding='utf-8',errors='replace',timeout=78,creationflags=subprocess.CREATE_NO_WINDOW)
+ text=(proc.stdout+'\n'+proc.stderr).strip()
+ if step=='0':require(proc.returncode==0 and text,'Index niet bevestigd')
+ else:
+  require(proc.returncode==0 and re.search(r'\bpass\s+[1-9]\d*',text) and re.search(r'\bfail\s+0\b',text),'Geen geslaagde volledige tests')
+  text+='\nTEST_EXIT_CODE=0'
+ if re.search(r'(?i)secret|token|key|@|password|wachtwoord',text):text='Geen details meegestuurd.'+('\nTEST_EXIT_CODE=0' if step=='1' else '')
+ result=checked(base/(ref+'-'+step+'.json'))
+ emit(result,dict(project=project,ref=ref,stap=step,output=text[-790:],gereed=time.time()))
+ print(text[-790:]);return 0
+def main():
+ op=sys.argv[1]
+ stop=checked(base/'STOP')
+ if op=='stop':
+  stop.write_text(str(time.time()));print('Stop lokaal bevestigd');return 0
+ if op=='vrij':
+  stop.unlink(missing_ok=True);print('Vrij lokaal bevestigd');return 0
+ project,ref,step=sys.argv[2:5]
+ require(re.fullmatch(r'[0-9a-f]{16}',ref) and step in ('0','1','proef'),'Geen geldige taak')
+ require(not stop.exists(),'Noodstop actief.')
+ valid(project)
+ if op=='deel':return work(project,ref,step)
+ require(op=='werk','Onbekende opdracht')
+ saved=checked(base/(ref+'-'+step+'.json'))
+ if saved.exists():
+  report=get(saved);require(report['project']==project and report['ref']==ref and report['stap']==step,'Niet dezelfde taak')
+  print('Herlezen na onderbreking. '+report['output']);return 0
+ path=checked(base/(ref+'-'+step+'.begonnen'))
+ if path.exists():raise RuntimeError('Onzekere eerdere start. Handmatige controle nodig. Geen herhaling.')
+ emit(path,{'project':project,'start':time.time()})
+ k=ctypes.WinDLL('kernel32',use_last_error=True)
+ k.CreateJobObjectW.restype=W.HANDLE
+ k.CreateJobObjectW.argtypes=[W.LPVOID,W.LPCWSTR]
+ k.SetInformationJobObject.argtypes=[W.HANDLE,ctypes.c_int,W.LPVOID,W.DWORD]
+ k.AssignProcessToJobObject.argtypes=[W.HANDLE,W.HANDLE]
+ k.TerminateJobObject.argtypes=[W.HANDLE,W.UINT]
+ k.CloseHandle.argtypes=[W.HANDLE]
+ handle=k.CreateJobObjectW(None,None)
+ require(handle,'Geen procesgroep')
+ # Extended limit information, Windows x64, limit flag at byte 16.
+ limit=ctypes.create_string_buffer(144);ctypes.c_uint32.from_buffer(limit,16).value=0x2000
+ require(ctypes.sizeof(ctypes.c_void_p)==8 and k.SetInformationJobObject(handle,9,limit,ctypes.sizeof(limit)),'Procesgrens niet ingesteld')
+ proc=None
+ try:
+  proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'deel',project,ref,step],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
+  if not k.AssignProcessToJobObject(handle,int(proc._handle)):
+   proc.terminate();raise OSError(ctypes.get_last_error(),'Proces niet gekoppeld')
+  proc.stdin.write(b'begin\n');proc.stdin.flush()
+  deadline=time.monotonic()+86
+  while proc.poll() is None:
+   if stop.exists() or time.monotonic()>deadline:
+    k.TerminateJobObject(handle,3);proc.wait(timeout=4)
+    raise RuntimeError('Eigen procesgroep gestopt. Controleer de laatste stap.')
+   time.sleep(.15)
+  value=proc.stdout.read().decode('utf-8','replace')
+  print(value[-850:]);return proc.returncode
+ finally:k.CloseHandle(handle)
+if __name__=='__main__':
+ try:sys.exit(main())
+ except Exception as e:print('Fout: '+str(e)[:190]);sys.exit(4)

@@ -1,0 +1,19 @@
+param([Parameter(Mandatory=$true)][string]$Path,[string]$Mode='verify')
+$ErrorActionPreference='Stop'
+$env:PSModulePath=Join-Path $PSHOME 'Modules'
+Import-Module -Name (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
+$resolved=(Resolve-Path -LiteralPath $Path).Path
+if($resolved -notmatch '^__WERK_ESC__\\Programmas\\WinMerge-2\.16\.60\.2\\(?:WinMerge\\)?WinMergeU\.exe$'){throw 'Onverwachte map'}
+$info=Get-Item -LiteralPath $resolved
+$auth=Get-AuthenticodeSignature -LiteralPath $resolved
+$verified=$auth.Status -eq 'Valid' -and $auth.SignerCertificate.Subject -match '^CN=Takashi Sawanaka,'
+$active=@(Get-Process -Name WinMergeU -ErrorAction SilentlyContinue|Where-Object {$_.Path -eq $resolved -and $_.MainWindowHandle -ne 0})
+if ($Mode -eq 'open' -and $verified -and $active.Count -eq 0){
+ $h=Start-Process -FilePath $resolved -WorkingDirectory $info.DirectoryName -PassThru -ArgumentList '/noprefs','/u' -WindowStyle Normal
+ for($i=0;$i -lt 40;$i++){
+  Start-Sleep -Milliseconds 250
+  $h.Refresh()
+  if($h.MainWindowHandle -ne 0 -and $h.Responding){$active=@($h);break}
+ }
+}
+[ordered]@{geldig=$verified;status=$auth.Status.ToString();uitgever=$auth.SignerCertificate.Subject;versie=$info.VersionInfo.ProductVersion;vensters=$active.Count;reageert=($active.Count -gt 0 -and $active[0].Responding)}| ConvertTo-Json -Compress

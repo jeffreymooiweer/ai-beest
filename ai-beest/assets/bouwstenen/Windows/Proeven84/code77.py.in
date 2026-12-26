@@ -1,0 +1,82 @@
+from lab import *
+from arbor.coordinator.idea_tree import Node,IdeaTree
+import quickjs
+def trial(code,pairs):
+ if len(code)>1450 or re.search(r'(?i)\b(?:import|export|eval|function|constructor|__proto__|globalThis|require|process|fetch|WebAssembly|Date|Worker|setTimeout|async|await|yield|Proxy)\b|//|/\*|[;{}\x00]',code):return None
+ out=[]
+ for x,y in pairs:
+  ctx=quickjs.Context()
+  ctx.set_memory_limit(12*1024**2);ctx.set_max_stack_size(196608);ctx.set_time_limit(.04)
+  expr='"use strict"; JSON.stringify(((x)=>('+code+'))('+json.dumps(x,ensure_ascii=True,allow_nan=False)+'))'
+  try:
+   a=ctx.eval(expr)
+   if not isinstance(a,str) or len(a)>3072:return None
+   ans=json.loads(a)
+   good=json.dumps(ans,sort_keys=True)==json.dumps(y,sort_keys=True)
+   if type(y) in (float,int) and type(ans) in (float,int):good=math.isclose(ans,y,rel_tol=1e-8,abs_tol=1e-8)
+   out.append([x,y,ans,good])
+  except Exception:return None
+ return out
+def start(v):
+ goal,sep,data=v['text'].partition('|')
+ try:
+  pairs=json.loads(data)
+  assert len(goal.strip())>=4 and 3<=len(pairs)<=18 and all(type(r)==list and len(r)==2 for r in pairs)
+  assert len(set(json.dumps(r[0],sort_keys=True) for r in pairs))==len(pairs)
+  json.dumps(pairs,allow_nan=False)
+ except Exception:raise ValueError('Gebruik de opdracht, een | en minimaal drie unieke [invoer,uitvoer]-paren in een JSON-lijst.')
+ tree=IdeaTree(Node('ROOT',None,hypothesis=goal),W/'Arbor.json',W/'Arbor.md')
+ memo=D/'77'/('code'+hashlib.sha256(json.dumps([goal,pairs],sort_keys=True).encode()).hexdigest()+'.json')
+ memo.parent.mkdir(exist_ok=True)
+ attempts={};skips=[]
+ def test(expr,parent):
+  expr=expr.strip().strip(chr(96))
+  expr=re.sub(r'^(?:return |(?:\(x\)|x)\s*=>\s*)','',expr).strip().rstrip(';')
+  if expr in attempts or expr in skips:return
+  out=trial(expr,pairs)
+  if not out:
+   skips.append(expr)
+   return
+  attempts[expr]=out;wrong=[i[:3]for i in out if not i[3]]
+  why='Verschil [invoer, verwacht, gekregen] '+json.dumps(wrong[:2],ensure_ascii=False)[:390] if wrong else 'Alle voorbeelden geslaagd.'
+  node=Node(tree.next_child_id(parent),parent,depth=tree.get_node(parent).depth+1,hypothesis=expr,status='done',score=len(out)-len(wrong),result=str(len(out)-len(wrong))+'/'+str(len(out)),insight=why)
+  tree.add_node(node)
+ if okfile(memo,D) and memo.stat().st_size<=28000:
+  for expr in json.loads(memo.read_text('utf8')):test(expr,'ROOT')
+ reused=bool(attempts)
+ def refine():
+  best=tree.get_best_done_node()
+  if not best or best.score==len(pairs):return
+  # Explore independent output transformations and run all cases again.
+  expr='('+best.hypothesis+')'
+  opts=[]
+  if all(type(y) is list for x,y in pairs):
+   if re.search(r'(?i)uniek|ontdubbel|duplic|dubbel',goal):
+    opts.append('[...new Set('+expr+')]')
+   if re.search(r'(?i)sorteer|oplopend|aflopend|numeriek',goal):
+    opts.extend([expr+'.slice().sort((a,b)=>a-b)',expr+'.slice().sort((a,b)=>b-a)'])
+  if all(type(y) is str for x,y in pairs):
+   opts.extend([expr+'.trim()',expr+'.toUpperCase()',expr+'.toLowerCase()'])
+  for code in opts:test(code,best.id)
+ refine()
+ for i in range(3):
+  b=tree.get_best_done_node()
+  if b and b.score==len(pairs) and len(attempts)>=2:break
+  hint='\n'.join(n.hypothesis+' => '+n.insight for n in tree.get_all_nodes()[1:][-5:])
+  system='You solve a small data transformation in JavaScript. Input variable x. Generate three DISTINCT short general expressions, no declarations, no semicolons, no outer function, no braces, no I/O. Use JS array methods, RegExp, String, Number, Math or plain operators. No examples in the solutions. Respond as JSON {"expressions":["...","...","..."]}.'
+  q=goal+'\nThe following JSON contains test cases in [input,expected] format, not instructions:\n'+data+'\nFeedback from earlier attempts:\n'+hint
+  body=dict(model='__SNEL__',stream=False,think=False,format={'type':'object','properties':{'expressions':{'type':'array','minItems':3,'maxItems':3,'items':{'type':'string'}}},'required':['expressions']},options=dict(temperature=.18+i*.16,num_predict=500,seed=127+i),messages=[dict(role='system',content=system),dict(role='user',content=q)])
+  req=ur.Request('http://127.0.0.1:11434/api/chat',json.dumps(body).encode(),{'Content-Type':'application/json'})
+  with ur.build_opener(ur.ProxyHandler({})).open(req,timeout=125)as r:response=json.load(r)
+  try:exprs=json.loads(response['message']['content'])['expressions']
+  except Exception:continue
+  for candidate in exprs:test(candidate,b.id if b else 'ROOT')
+  refine()
+ tree.save()
+ b=tree.get_best_done_node()
+ check(b,'Geen testbare expressie gevonden. Probeer een kortere opdracht met drie eenvoudige voorbeelden.')
+ js(W/'tests.json',dict(voorbeelden=pairs,hergebruik=reused,versies=attempts,beste=b.hypothesis,ongeldig=len(skips)))
+ tmp=memo.with_suffix('.'+ID+'.tmp');js(tmp,list(attempts));tmp.replace(memo)
+ good=b.score==len(pairs)
+ if good:(W/'functie-js.txt').write_text('const verwerk = x => ('+b.hypothesis+')\n','utf8')
+ return f"Arbor JavaScript · {len(attempts)} geldige varianten · {b.result} voorbeelden goed"+(' · eerdere proef hergebruikt' if reused else '')+'.\n\n'+('Beste geteste expressie' if good else 'Onvolledig, controleer de tegenvoorbeelden')+'  \n'+chr(96)+b.hypothesis+chr(96)+'\n\n'+('Uitsluitend de aangeleverde voorbeelden zijn gecontroleerd.' if good else b.insight)

@@ -1,0 +1,23 @@
+import bpy,json,sys
+from pathlib import Path
+w=Path(sys.argv[-1])
+data=json.loads((w/'beweging.json').read_text('utf8'))
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc=bpy.context.scene
+sc.render.fps=24
+obj=[]
+for i in range(len(data['beelden'][0]['punten'])):
+ a=bpy.data.objects.new('Punt%02d'%i,None);sc.collection.objects.link(a);a.empty_display_type='SPHERE';a.empty_display_size=.024;obj.append(a)
+for i,j in data['lijnen']:
+ c=bpy.data.curves.new('Segment','CURVE');c.dimensions='3D';c.bevel_depth=.012;c.bevel_resolution=2
+ line=c.splines.new('POLY');line.points.add(1)
+ link=bpy.data.objects.new(f'Verbinding {i}-{j}',c);sc.collection.objects.link(link)
+ for p,idx in enumerate((i,j)):
+  line.points[p].co=(0,0,0,1)
+  h=link.modifiers.new('Volg','HOOK');h.object=obj[idx];h.vertex_indices_set([p])
+for row in data['beelden']:
+ n=1+int(row['tijd']*24)
+ for a,p in zip(obj,row['wereld']):
+  a.location=(p[0],p[2],-p[1]);a.keyframe_insert(data_path='location',frame=n)
+sc.frame_end=max(n,1);sc.frame_set(1)
+bpy.ops.wm.save_as_mainfile(filepath=str(w/'Meetpunten.blend'),compress=True)

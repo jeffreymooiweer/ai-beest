@@ -1,0 +1,33 @@
+from pathlib import Path
+src=Path('../F40/download.py').read_text('utf8')
+exec(src[:src.index('for n in sys.argv')])
+root=Path('__MODELLEN__/Studio60')
+dest=Path('__APP__/Studio60')
+import zipfile
+if 'bin' in sys.argv:
+ d=json.loads(Path('release.json').read_text('utf8'))
+ a=next(x for x in d['assets']if x['name'].endswith('-bin-windows-x64-vulkan.zip'))
+ z=Path(a['name'])
+ with fetch(a['browser_download_url']) as r,z.open('wb') as h:shutil.copyfileobj(r,h,1024*1024)
+ assert 'sha256:'+hashlib.sha256(z.read_bytes()).hexdigest()==a['digest']
+ with zipfile.ZipFile(z) as f:
+  for nm in f.namelist(): assert (dest/'audio'/nm).resolve().is_relative_to(dest/'audio')
+  f.extractall(dest/'audio')
+ print(a['name'],a['digest'],flush=True)
+seq={'53':('audio-cpp/ACE-Music-V1-Flash-GGUF',['ace-music-v1-flash-q8_0.gguf']),
+ '54':('audio-cpp/Yue2-3B-GGUF',['yue2-3b-q8_0.gguf','yue2-vae-f16.gguf']),
+ '56':('audio-cpp/Magenta-RealTime-3-GGUF',['magenta-rt3-base-q8_0.gguf']),
+ '57':('facebook/DeFormer',['deformer_s.pt']),
+ '58':('ornith-ai/Ornith-1.5-9B-GGUF',['Ornith-1.5-9B-Q4_K_M.gguf']),
+ '59':('openbmb/MiniCPM5-2B-GGUF',['MiniCPM5-2B-Q4_K_M.gguf']),
+ '60':('tencent/AuK-Flash',['config.yaml','auk_flash.safetensors','vae.safetensors'])}
+for n in sys.argv[1:]:
+ if n not in seq:continue
+ m,fn=seq[n]
+ try:
+  with fetch('https://huggingface.co/api/models/'+m+'?blobs=true') as r:models[m]=json.load(r)
+  fs=[f['rfilename'] for f in models[m]['siblings']]
+  for f in ['LICENSE','MODEL_LICENSE','LICENSE.txt','README.md']+fn:
+   if f in fs:get(m,f,n+'/'+f)
+   elif f in fn:print('Ontbreekt',f)
+ except Exception as e:print(n,type(e).__name__,str(e)[:100],flush=True)

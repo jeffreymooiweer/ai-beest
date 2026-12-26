@@ -1,0 +1,25 @@
+from cli import *
+import math,shutil,zipfile,traceback
+B=APP.parent/'Werkplaats68'
+D=Path('__MODELLEN__/Werkplaats68')
+sys.path.insert(0,str(B))
+def start(v):
+ k=v['soort'];n=int(v['nr'])
+ if k=='hulp':return dict(text="""**Lokale werkplaats** · Geef één opdracht per bericht. Voorbeelden die je kunt aanpassen
+
+- Bereken de gatposities van een montageplaat 120 × 80 × 5 mm met vier hoekgaten Ø6 en randafstand 10 mm.
+- Maak een flens met buitendiameter 88 mm en dikte 7 mm, zes gaten Ø5 op een steekcirkel van 60 mm.
+- Ontwerp een open bakje 160 × 90 × 40 mm met wanddikte 3 mm.
+- Render in Blender een koperen montageplaat 155 × 90 × 7 mm met vier hoekgaten Ø9 en randafstand 14 mm. Geef vier aanzichten.
+- Maak in Blender een vuurtoren met rode en witte banden.
+- Maak een 3D-model van deze afbeelding. Voeg hiervoor één afbeelding toe.
+- Bouw een 3D-spel in Godot in een bos met zeven kristallen.
+- Teken een plattegrond van 6 × 4 meter met een deur van 90 cm.
+- Ontwerp een werkbank van 180 × 75 × 95 cm met drie lades en plaatdikte 18 mm.
+
+Met “Werkplan voor …” krijg je eerst advies. Met “Hervat werkplaats” gevolgd door de projectcode haal je het resultaat opnieuw op. Voor een onderbreking kun je bij een werkbank “Pauzeer na CAD” toevoegen.""")
+ if n==61:
+  a={61:'Qwen Abliterated voor de uitleg. Omschrijf een onderdeel, render, foto, kamer, werkbank of spel om een bewerking te kiezen.',62:'Maatcontrole met vaste rekenregels. Eerst de eenheden en randafstanden, daarna de gatposities.',63:'FreeCAD voor bewerkbare geometrie. Een onafhankelijke maatcontrole leest de STEP opnieuw in. Voor de boorgaten is er een DXF.',64:'Blender met Cycles. Eerst de vorm en materialen, daarna een voorbeeld op de Radeon als HIP beschikbaar is.',65:'TripoSR voor een geschatte vorm uit één foto. Controleer vooral de achterzijde voor je de GLB gebruikt.',66:'Godot met lokale spelregels, botsingen en een startproef. Het pakket bevat het bewerkbare project.',67:'Plattegrond op schaal, met deur en controle van de vrije doorgang. DXF voor 2D en IFC voor het bouwmodel.',68:'FreeCAD voor de onderdelen en een zaaglijst, Blender voor de productweergave en Godot voor de bewegende lades.'}
+  return dict(text='**Werkplan** · '+a[v['doel']]+'\n\nDit is een voorstel. Er zijn geen bestanden gemaakt.')
+ from bouwen import bouwen
+ return bouwen(v)

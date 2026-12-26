@@ -1,0 +1,98 @@
+from regie import *
+import zipfile,csv,shutil
+release='2.16.60.2'
+zipname='winmerge-'+release+'-x64-exe.zip'
+url='https://github.com/WinMerge/winmerge/releases/download/v'+release+'/'+zipname
+expected='efffb5e08fa0e4fa8035ea57dac811a2d23927063baa6e63998fa8b621b27934'
+def checked_hash(path,sha):
+ check(path.is_file() and digest(path.read_bytes())==sha,'Bestand is niet de gecontroleerde versie.')
+def install(v):
+ import winreg
+ target=safe(directory('Programmas')/('WinMerge-'+release))
+ for key in [winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE]:
+  for part in ('SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WinMerge_is1','SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\WinMergeU.exe'):
+   try:
+    with winreg.OpenKey(key,part):raise ValueError('WinMerge is al geregistreerd. Geen tweede installatie.')
+   except FileNotFoundError:pass
+ for p in (Path(os.environ['ProgramFiles'])/'WinMerge',Path(os.environ['LOCALAPPDATA'])/'Programs'/'WinMerge'):
+  check(not (p/'WinMergeU.exe').exists(),'WinMerge staat al op de pc.')
+ f=safe(directory('Downloads')/zipname)
+ new=False
+ if not f.exists():
+  check(not target.exists(),'Bestaande map zonder controlearchief. Geen nieuwe download.')
+  info=js('webplus.mjs','download',url,timeout=82)[0]
+  f=Path(info['bestand'])
+  check(f.name.lower()==zipname.lower() and f.resolve()==f,'Downloadnaam wijkt af')
+  new=True
+ checked_hash(f,expected)
+ first=not target.exists()
+ with zipfile.ZipFile(f) as z:
+  files=[k for k in z.infolist() if not k.is_dir()]
+  check(sum(t.file_size for t in files)<360000000 and len(files)<5000,'Te groot archief')
+  paths={}
+  for k in files:
+   p=Path(k.filename)
+   check(not p.drive and not p.root and '..' not in p.parts and all(':' not in v and v==v.rstrip(' .') for v in p.parts) and not p.is_reserved(),'Ongeldige archiefnaam')
+   file=safe(target/p,target)
+   check(file not in paths,'Dubbele naam')
+   paths[file]=k
+  entries=[file for file in paths if file.name.lower()=='winmergeu.exe']
+  check(len(entries)==1,'Onbekende applicatie-indeling')
+  exe=entries[0]
+  if first:target.mkdir()
+  for file,k in paths.items():
+   if first:
+    file.parent.mkdir(exist_ok=True,parents=True)
+    with z.open(k) as src,file.open('xb') as dest:shutil.copyfileobj(src,dest)
+   check(file.is_file() and file.stat().st_size==k.file_size and digest(file.read_bytes())==digest(z.read(k)),'Onvolledige installatie. Niets gestart.')
+  check(not any((x.is_file() and x not in paths) or x.is_symlink() or x.is_junction() for x in target.rglob('*')),'Onbekende extra inhoud. Geen start.')
+ if first:
+  for path in paths:
+   if path.suffix.lower() in ('.exe','.dll','.com','.bat','.ps1','.cmd'):
+    Path(str(path)+':Zone.Identifier').write_text('[ZoneTransfer]\r\nZoneId=3\r\nHostUrl='+url+'\r\n',encoding='ascii')
+ signature=lambda mode:json.loads(run([r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe','-NoProfile','-NonInteractive','-File',APP/'controle.ps1',exe,mode],timeout=28,env={**os.environ,'PSModulePath':r'C:\Windows\System32\WindowsPowerShell\v1.0\Modules'}).stdout)
+ info=signature('verify')
+ if not info.get('geldig'):return dict(voltooid=False,reden='Uitgever niet goedgekeurd. Niets gestart.',controle=info)
+ if not info.get('reageert'):info=signature('open')
+ return dict(voltooid=bool(info['geldig'] and info['reageert']),toepassing='WinMerge',type='portable',archief=expected,nieuw_gedownload=new,nieuw_geplaatst=first,bron=url,pad=str(exe),controle=info,stappen=7 if first else 4)
+def excel(v):
+ from openpyxl import load_workbook
+ src=v['url']
+ check(re.fullmatch(r'https://[A-Za-z0-9._/-]+',src) and len(src)<350,'Geef de publieke webpagina zonder inlog- of zoekgegevens.')
+ data=js('webplus.mjs','tabel',src,str(v['nummer']),timeout=44)[0]
+ inp=safe(Path(data['bestand']))
+ out=json.loads(run([PY,TOOLS/'qbestand.py','excel',inp]).stdout)
+ p=safe(Path(out['pad']));wb=load_workbook(p,read_only=True);s=wb.active
+ with inp.open(encoding='utf-8-sig',newline='') as h:raw=list(csv.reader(h,delimiter=';'))
+ rows=list(s.values)
+ check(len(rows)==len(raw) and max(map(len,raw))==s.max_column,'Afmetingen verschillen.')
+ checked=0
+ for i,r in enumerate(raw):
+  for j,cell in enumerate(r):
+   written=rows[i][j]
+   if isinstance(written,(int,float)):check(float(cell.replace(',','.'))==written,'Foute celwaarde.')
+   else:check(cell==(written or ''),'Foute celinhoud.')
+   checked+=1
+ wb.close()
+ return dict(voltooid=True,bron=src,pad=str(p),cellen=checked,rijen=len(rows),stappen=5)
+def media(v):
+ from docx import Document
+ check(re.fullmatch(r'[\w -]{1,70}\.png',v['file'],re.I),'Geef één PNG in de hoofdmap of Uitvoer.')
+ p=next((safe(d/v['file']) for d in (ROOT,ROOT/'Uitvoer') if (d/v['file']).is_file()),None)
+ check(p and 0<p.stat().st_size<18000000,'Geen bruikbare afbeelding gevonden')
+ img=p.read_bytes();check(img[:8]==b'\x89PNG\r\n\x1a\n','Geen geldige PNG.')
+ dest=directory('Uitvoer/Beeldset-'+v['ref'])
+ from docx.shared import Cm
+ title=p.stem
+ doc=Document()
+ doc.add_heading(title,0)
+ doc.add_picture(io.BytesIO(img),width=Cm(14))
+ doc.add_paragraph('Bronbestand '+p.name)
+ out=dest/'Toelichting.docx'
+ with out.open('xb') as h:doc.save(h)
+ with (dest/p.name).open('xb') as h:h.write(img)
+ hashdoc=dest/'Controle.txt';hashdoc.write_text(p.name+'\nSHA-256 '+digest(img),encoding='utf-8')
+ with zipfile.ZipFile(out) as z:check(any(z.read(x)==img for x in z.namelist() if x.startswith('word/media/')),'Ingesloten afbeelding wijkt af')
+ check(Document(out).paragraphs[0].text==title and (dest/p.name).read_bytes()==img and digest(img) in hashdoc.read_text(),'Teruglezen mislukt')
+ return dict(voltooid=True,beeld=p.name,document=str(out),controle=str(hashdoc),stappen=5)
+actions={'winmerge':install,'tabel':excel,'beeldset':media}

@@ -1,0 +1,63 @@
+from lab import *
+import csv
+def fit(x,h,p):
+ import torch,timesfm
+ torch.set_num_threads(6)
+ t=min(h,max(4,len(x)//10),32)
+ sets=[x[:-i*t] for i in [3,2,1]]+[x]
+ ctx=min(2048,32*math.ceil(len(x)/32))
+ model=timesfm.TimesFM_2p5_200M_torch(torch_compile=False)
+ model.load_checkpoint(str(D/'times/model.safetensors'))
+ model.compile(timesfm.ForecastConfig(max_context=ctx,max_horizon=128,normalize_inputs=True,per_core_batch_size=4))
+ with torch.no_grad():forecast,_=model.forecast(horizon=max(h,t),inputs=[a[-ctx:].copy() for a in sets])
+ models={'Laatste waarde':[],'Lineaire trend':[],'TimesFM 2.5':[]}
+ if p>1 and len(sets[0])>=p:models['Herhaling '+str(p)]=[]
+ for j,s in enumerate(sets):
+  n=max(h,t);a=s[-min(96,len(s)):]
+  for k,b in models.items():
+   if k.startswith('Times'):y=forecast[j,:n]
+   elif k.startswith('Laatste'):y=np.repeat(a[-1],n)
+   elif k.startswith('Herhaling'):y=np.resize(s[-p:],n)
+   else:y=np.polyval(np.polyfit(np.arange(len(a)),a,1),np.arange(len(a),len(a)+n))
+   b.append(y)
+ errors={k:round(float(np.mean([np.mean(np.abs(b[i][:t]-x[len(sets[i]):len(sets[i])+t])) for i in range(3)])),6) for k,b in models.items() if all(np.isfinite(a).all() for a in b)}
+ win=min(errors,key=errors.get)
+ return win,errors,models[win][-1][:h],t
+def start(v):
+ metric=v.get('metric','');h=int(v['horizon'])
+ check(1<=h<=128,'Kies 1 tot 128 stappen.')
+ if metric:
+  x=v['reeks'];p=96;unit='kwartier'
+  check(h<=min(96,len(x)//4),'Vraag voor deze korte reeks maximaal een kwart van het aantal beschikbare metingen vooruit.')
+ else:
+  f=bron(v['src'],'.csv');check(f.stat().st_size<1200000,'Kies een CSV tot 1,2 MB.')
+  s=f.read_text('utf-8-sig');delim=';' if ';' in s.splitlines()[0] else ','
+  rows=[r for r in csv.reader(s.splitlines(),delimiter=delim) if r]
+  check(49<=len(rows)<=50001 and len(rows[0]) in (1,2),'Kies een CSV met kop, 48 tot 50.000 meetwaarden en desgewenst een eerste kolom met een gelijkmatig oplopend tijdstip.')
+  check(all(len(r)==len(rows[0]) for r in rows),'Controleer de kolommen van de CSV.')
+  if len(rows[0])==2:
+   from datetime import datetime
+   try:k=[float(r[0])for r in rows[1:]]
+   except ValueError:k=[datetime.fromisoformat(r[0]).timestamp()for r in rows[1:]]
+   gaps=np.diff(k)
+   check(gaps[0]>0 and np.allclose(gaps,gaps[0]),'Gebruik gelijkmatige tijdstappen zonder onderbreking.')
+  x=[float(r[-1].replace(',','.'))for r in rows[1:]]
+  p=int(v.get('periode',0));unit='stap'
+ x=np.array(x[-2048:],np.float32)
+ check(len(x)>=48 and np.isfinite(x).all() and np.max(np.abs(x))<1e15,'Ongeldige meetreeks.')
+ win,scores,y,t=fit(x,h,p)
+ if metric:y=np.maximum(y,0)
+ (W/'prognose.csv').write_text('stap,schatting\n'+''.join(str(i+1)+','+str(round(float(a),6))+'\n' for i,a in enumerate(y)),'utf8')
+ js(W/'terugtest.json',dict(gekozen=win,gemiddelde_absolute_fout=scores,aantal_trainpunten=len(x),testvakken=3,lengte=t,eenheid=unit))
+ im=Image.new('RGB',(1100,520),'#102036');g=ImageDraw.Draw(im)
+ def label(pt,txt,sz=22,col='#d8edf8'):g.text(pt,txt,font=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',sz),fill=col)
+ label((45,22),'VERWACHTING    /    '+(metric or 'eigen meetreeks')+'    /    '+win,27)
+ data=np.r_[x[-min(300,max(64,5*h)):],y];lo=float(min(data));hi=float(max(data));j=len(data)-len(y)
+ for r in range(5):
+  val=hi-r*(hi-lo)/4
+  label((18,92+78*r),f'{val:.5g}',17);g.line((104,104+78*r,1052,104+78*r),fill='#2b4055')
+ pts=[(105+i*946/(len(data)-1),416-312*(float(u)-lo)/max(.000001,hi-lo)) for i,u in enumerate(data)]
+ g.line(pts[:j],fill='#50dfc1',width=4);g.line(pts[j-1:],fill='#ffbc55',width=4)
+ label((106,454),'Gemeten',20,'#50dfc1');label((278,454),'Geschat · '+str(h)+' stappen',20,'#ffbc55')
+ im.save(W/'grafiek.png')
+ return dict(text=f'**Prognose** · {len(x)} waarden · {win} wint. Laatste meting {x[-1]:.3f}, schatting na {h} stappen {y[-1]:.3f}.'+(' Een stap is 15 minuten.' if metric else '')+f'\n\nGemiddelde absolute fout op drie eerdere tijdvakken van {t} stappen · '+', '.join(k+' '+str(round(u,4)) for k,u in scores.items())+'. Een schatting blijft onzeker.',**savepreview(im))

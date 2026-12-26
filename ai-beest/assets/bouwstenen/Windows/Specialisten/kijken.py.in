@@ -1,0 +1,70 @@
+from cli import *
+import numpy as np
+from PIL import Image,ImageOps
+BIN=APP.parent/'Tools/Vision'
+def infer(path,prompt):
+ args=[BIN/'llama-mtmd-cli.exe','-m',MODELS/'VisionPsy2-490M-q4_k_m-imat.gguf','--mmproj',MODELS/'mmproj-VisionPsy2-490M-q8.gguf','--image',path,'--jinja','--no-warmup','-t','7','-c','4096','-n','155','--temp','0','-ngl','0','--no-mmproj-offload','--device','none','-p',prompt]
+ r=subprocess.run(args,capture_output=True,timeout=44,creationflags=subprocess.CREATE_NO_WINDOW,cwd=BIN,stdin=subprocess.DEVNULL)
+ check(r.returncode==0,'VisionPsy2 gaf geen bruikbaar antwoord.')
+ ans=r.stdout.decode('utf8','replace').strip()
+ check(0<len(ans)<2000,'Te lange of lege beschrijving.')
+ return ans
+def bars(path,im,job):
+ check(path.suffix.lower()=='.png'and im.width<2500 and im.height<1800,'Controle vereist een kleine PNG-grafiek.')
+ ans=infer(path,'Return only a JSON array with all the values printed above the bars of this chart in left-to-right order. No reasoning.')
+ obj=json.loads(re.sub(r'^'+chr(96)*3+r'(?:json)?|'+chr(96)*3+r'$','',ans).strip())
+ check(isinstance(obj,(list,dict)) and 3<=len(obj)<=15,'Geen afzonderlijke reeks herkend.')
+ vals=list(obj.values())if isinstance(obj,dict)else obj
+ check(all(re.fullmatch('[1-9][0-9]{0,5}',str(t)) for t in vals),'Alleen staafdiagrammen met positieve gehele waarden.')
+ vals=list(map(int,vals))
+ ocr=json.loads(run([APP.parent/'Tools/Regie/Ocr/Lees.exe',path],wait=8))
+ words=ocr['words'];h,w=ocr['h'],ocr['w'];col=job.get('column')
+ if col:check(any(t[0].lower()==col.lower()for t in words),'Meetreeks niet herkend.')
+ labels=[t for t in words if t[2]>h*.48 and t[0].isalpha()]
+ row=max(([r for r in labels if abs(t[2]-r[2])<t[4]*.42]for t in labels),key=len,default=[])
+ row.sort(key=lambda t:t[1])
+ check(len(row)==len(vals) and len({t[0].lower()for t in row})==len(row),'Onvoldoende onafhankelijke labels.')
+ if isinstance(obj,dict):check([k.casefold()for k in obj]==[t[0].casefold() for t in row],'De labels komen niet overeen.')
+ a=np.asarray(im.convert('RGB')).astype(np.int16)
+ heights=[];bases=[];matched=0
+ for (key,x,y,ww,hh),val in zip(row,vals):
+  xx=round(x*im.width/w);yy=round((y-hh/2)*im.height/h)
+  strip=a[:yy,max(0,xx-6):xx+7]
+  solid=(np.ptp(strip,axis=1).max(axis=1)<=10)&(np.ptp(strip[:,0,:],axis=1)>42)
+  edges=np.diff(np.r_[False,solid,False].astype(np.int8))
+  parts=[(u,d)for u,d in zip(np.flatnonzero(edges==1),np.flatnonzero(edges==-1))if d-u>=14]
+  check(len(parts)==1,'Onregelmatige staaf of meerdere reeksen.')
+  top,base=parts[0];heights.append(int(base-top));bases.append(int(base))
+  nums=[int(t[0]) for t in words if t[0].isdecimal()and abs(t[1]-x)<max(30,.48*ww) and 0<top*h/im.height-t[2]<max(3*hh,42)]
+  if nums:check(nums==[val],'Afwijkende waarde bij de tweede lezing.');matched+=1
+ check(matched>=len(vals)-1 and max(bases)-min(bases)<=2,'Onvoldoende onafhankelijke bevestiging van de grafiek.')
+ slope=np.median(np.array(heights)/np.array(vals))
+ check(slope>=2 and max(abs(a-slope*b)for a,b in zip(heights,vals))<=1.4,'Getallen en staafhoogtes verschillen.')
+ labels=dict(zip([t[0]for t in row],vals))
+ op=job['op']
+ z={'som':sum(vals),'maximum':max(vals),'minimum':min(vals),'verschil':max(vals)-min(vals),'label':next((a for k,a in labels.items()if k.lower()==job.get('label','').lower()),None),'check':0}.get(op)
+ check(z is not None,'Onbekende berekening of rijnaam.')
+ return dict(text='VisionPsy2 en staafhoogtes gecontroleerd · '+', '.join(k+' '+str(a)for k,a in labels.items()),labels=labels,uitkomst=z,bron=path.name,soort='VisionPsy2 + Windows OCR + staafhoogtes',kolom=col)
+def read(v):
+ p=path_for(v['file']);digest=hashlib.sha256(p.read_bytes()).digest()
+ with Image.open(p)as im:
+  check(im.width*im.height<=12000000 and im.format in ('PNG','JPEG','WEBP'),'Gebruik een foto of schermbeeld tot 12 megapixel.')
+  if v['job']=='herlees':
+   res=bars(p,im,v)
+  else:
+   import tempfile
+   prompt=(v.get('prompt')or'Describe this picture, including the main objects and any clearly legible text. Respond in Dutch.').strip()
+   check(0<len(prompt)<420 and not prompt.startswith('-'),'Geef een korte vraag over het beeld.')
+   with tempfile.TemporaryDirectory(dir=OUT)as d:
+    small=ImageOps.exif_transpose(im).convert('RGB');small.thumbnail((1120,1120))
+    path=Path(d)/'beeld.png';small.save(path)
+    if not v.get('prompt') or re.fullmatch(r'(?i)in (?:het )?nederlands[.!?]?',prompt):prompt='Describe this picture accurately in two concise sentences in Dutch, mention visible objects, setting and text.'
+    txt=infer(path,prompt)
+    if (not v.get('prompt') or re.search('(?i)nederlands',prompt)) and re.search(r'(?i)\b(the|this|there|with|image|picture)\b',txt):
+     from vertalen import translate
+     try:txt=translate(dict(lang='Nederlands',text=txt))['text']
+     except (ValueError,subprocess.TimeoutExpired):pass
+    txt=re.sub(r'([\\<>#*_!\[\]\x60|])',r'\\\1',txt).replace('://',': / /')
+    res=dict(text='VisionPsy2 · visuele inschatting, controleer details\n\n'+txt[:900])
+ check(hashlib.sha256(p.read_bytes()).digest()==digest,'Bron is gewijzigd.')
+ return res

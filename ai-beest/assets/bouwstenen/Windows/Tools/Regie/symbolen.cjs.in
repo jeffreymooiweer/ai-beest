@@ -1,0 +1,110 @@
+const ts=require('typescript'), fs=require('node:fs'),path=require('node:path')
+const root=fs.realpathSync(process.cwd())
+if(!root.toLowerCase().startsWith('__WERK_ESC__\\'))throw Error('Alleen een lokale werkmap')
+const norm=p=>p.replaceAll('\\','/')
+const files={},inline=new Map()
+function walk(folder,depth=0){
+ if(depth>6)return
+ for(const entry of fs.readdirSync(folder,{withFileTypes:true})){
+  if(Object.keys(files).length>=320)break
+  if(entry.isSymbolicLink()||/^\.|^node_modules$|^build$|^dist$|credentials|private|secret|token/i.test(entry.name))continue
+  const p=path.join(folder,entry.name)
+  if(entry.isDirectory())walk(p,depth+1)
+  if(entry.isFile()&&/\.html?$/i.test(entry.name)&&fs.statSync(p).size<350000){
+   const doc=fs.readFileSync(p,'utf8')
+   let i=0
+   for(const m of doc.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/ig)){
+    if(!m[1].trim()||i>=12||Object.keys(files).length>=320)continue
+    const name=norm(ts.sys.resolvePath(p))+'.__inline'+(++i)+'.js'
+    if(fs.existsSync(name))continue
+    inline.set(name,p)
+    files[name]='\n'.repeat(doc.slice(0,m.index+m[0].indexOf('>')).split('\n').length-1)+m[1]
+   }
+  }
+  if(entry.isFile()&&/\.[cm]?[jt]sx?$/.test(entry.name)&&fs.statSync(p).size<350000) files[norm(ts.sys.resolvePath(p))]=fs.readFileSync(p,'utf8')
+ }
+}
+walk(root)
+const names=Object.keys(files)
+const host={
+ getScriptFileNames:()=>names,getScriptVersion:()=> '1',
+ getCompilationSettings:()=>({target:ts.ScriptTarget.ESNext,allowJs:true,noLib:true,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler,allowNonTsExtensions:true}),
+ getScriptSnapshot:p=>Object.hasOwn(files,norm(p))?ts.ScriptSnapshot.fromString(files[norm(p)]):undefined,
+ getCurrentDirectory:()=>norm(root),getDefaultLibFileName:()=>'',fileExists:p=>Object.hasOwn(files,norm(p)),
+ readFile:p=>files[norm(p)],readDirectory:()=>[],directoryExists:p=>names.some(x=>x.startsWith(norm(p)+'/'))
+}
+const ls=ts.createLanguageService(host),program=ls.getProgram()
+let out=[]
+const key=String(process.argv[2]||'').toLowerCase()
+for(const file of names){
+ const f=program.getSourceFile(file)
+ if(!f)continue
+ function visit(n){
+  if(out.length>=65)return
+  if((ts.isFunctionDeclaration(n)||ts.isMethodDeclaration(n)||ts.isClassDeclaration(n)||ts.isVariableDeclaration(n)||ts.isBindingElement(n))&&n.name&&n.name.getText(f).toLowerCase().includes(key)){
+   let pos=n.name.getStart(f)
+   const source=r=>path.relative(root,inline.get(norm(r.fileName))||r.fileName)+':'+(1+(program.getSourceFile(r.fileName)?.getLineAndCharacterOfPosition(r.textSpan.start).line||0))
+   if(ts.isIdentifier(n.name)){
+    let def=(ls.getDefinitionAtPosition(file,pos)||[]).map(source)
+    const decl=ts.isBindingElement(n)?n.parent.parent:n
+    const req=decl.initializer
+    let imported=false
+    if(req && ts.isCallExpression(req)&&req.expression.getText()==='require'&&req.arguments.length===1&&ts.isStringLiteral(req.arguments[0])){
+     imported=true
+     const m=ts.resolveModuleName(req.arguments[0].text,file,host.getCompilationSettings(),host).resolvedModule
+     const src=m&&program.getSourceFile(m.resolvedFileName)
+     if(src&&ts.isBindingElement(n)){
+      const target=(n.propertyName||n.name).getText()
+      const matches=src.statements.filter(k=>ts.isFunctionDeclaration(k)&&k.name?.getText()===target)
+      if(matches.length===1)def=[path.relative(root,src.fileName)+':'+(src.getLineAndCharacterOfPosition(matches[0].getStart()).line+1)]
+     }
+    }
+    const group={definitie:def,aanroepen:[],invoer:[],uitvoer:[],overig:[]}
+    for(const r of ls.getReferencesAtPosition(file,pos)||[]){
+     const node=ts.getTokenAtPosition(program.getSourceFile(r.fileName),r.textSpan.start)
+     let t=node
+     if(!t?.parent)continue
+     while(ts.isPropertyAccessExpression(t.parent)&&t.parent.name===t||ts.isParenthesizedExpression(t.parent))t=t.parent
+     const z=t.parent
+     let field='overig'
+     if(imported && node===n.name)field="invoer"
+     else if((ts.isCallExpression(z)||ts.isNewExpression(z))&&z.expression===t)field='aanroepen'
+     else if(ts.isImportSpecifier(z)||ts.isImportClause(z)||ts.isNamespaceImport(z))field='invoer'
+     else if(ts.isExportSpecifier(z)||ts.isExportAssignment(z)||ts.isShorthandPropertyAssignment(z)&&z.getText().includes(node.getText())&&/exports\s*=/.test(z.parent?.parent?.getText()||'')||ts.isBinaryExpression(z)&&/^(module\.)?exports/.test(z.left.getText()))field='uitvoer'
+     else if(z.name===t&&def.includes(source(r)))continue
+     if(group[field].length<20&&!group[field].includes(source(r)))group[field].push(source(r))
+    }
+    out.push({naam:n.name.getText(f).slice(0,60),...group})
+   }
+  }
+  ts.forEachChild(n,visit)
+ }
+ visit(f)
+}
+// An HTML classic script exposes top-level functions even if it also has a conditional CommonJS export.
+for(const [virtual,doc] of inline){
+ const unit=program.getSourceFile(virtual)
+ if(!unit)continue
+ const loaded=[...fs.readFileSync(doc,'utf8').matchAll(/<script\b[^>]*\ssrc\s*=\s*["']([\w./-]+)["'][^>]*>/ig)].filter(m=>!/\btype\s*=\s*["']module/i.test(m[0])).map(m=>norm(path.resolve(path.dirname(doc),m[1])))
+ function link(n){
+  if(ts.isCallExpression(n)&&ts.isIdentifier(n.expression)){
+   const fn=n.expression.getText()
+   const hit=loaded.flatMap(k=>(program.getSourceFile(k)?.statements||[]).filter(s=>ts.isFunctionDeclaration(s)&&s.name?.getText()===fn).map(s=>path.relative(root,k)+':'+(s.getSourceFile().getLineAndCharacterOfPosition(s.getStart()).line+1)))
+   const here=path.relative(root,doc)+':'+(unit.getLineAndCharacterOfPosition(n.getStart()).line+1)
+   if(hit.length===1&&!ls.getDefinitionAtPosition(virtual,n.getStart())?.length){
+    for(const x of out)if(x.naam===fn&&x.definitie.includes(hit[0])&&!x.aanroepen.includes(here))x.aanroepen.push(here)
+   }
+  }
+  ts.forEachChild(n,link)
+ }
+ link(unit)
+}
+const found=key&&out.some(k=>k.naam.toLowerCase()===key)?out.filter(k=>k.naam.toLowerCase()===key):out
+const merge=new Map()
+for(const x of found){
+ const k=x.naam+':'+x.definitie.join(',')
+ if(!merge.has(k)){merge.set(k,x);continue}
+ for(const f of ['aanroepen','invoer','uitvoer','overig'])merge.get(k)[f]=[...new Set(merge.get(k)[f].concat(x[f]))]
+}
+for(const h of merge.values())h.overig=h.overig.filter(x=>!h.invoer.includes(x)&&!h.uitvoer.includes(x)&&!h.definitie.includes(x))
+console.log(JSON.stringify({versie:ts.version,bestanden:names.length,symbolen:[...merge.values()]}))

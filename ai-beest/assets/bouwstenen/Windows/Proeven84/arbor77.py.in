@@ -1,0 +1,98 @@
+from lab import *
+import ast,operator
+from arbor.coordinator.idea_tree import Node,IdeaTree
+OPS={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv,ast.FloorDiv:operator.floordiv,ast.Mod:operator.mod,ast.Gt:operator.gt,ast.Lt:operator.lt,ast.GtE:operator.ge,ast.LtE:operator.le,ast.Eq:operator.eq,ast.NotEq:operator.ne}
+FN={'abs':abs,'min':min,'max':max,'round':round,'ceil':math.ceil,'floor':math.floor}
+def bereken(code,x):
+ e=ast.parse(code,mode='eval').body
+ if len(list(ast.walk(e)))>132:raise ValueError()
+ def num(t):
+  def value():
+   if isinstance(t,ast.Name) and t.id=='x':return x
+   if isinstance(t,ast.Constant) and type(t.value) in (float,int):return t.value
+   if isinstance(t,ast.UnaryOp) and isinstance(t.op,ast.USub):return -num(t.operand)
+   if isinstance(t,ast.BinOp):return OPS[type(t.op)](num(t.left),num(t.right))
+   if isinstance(t,ast.Compare) and len(t.ops)==1:return OPS[type(t.ops[0])](num(t.left),num(t.comparators[0]))
+   if isinstance(t,ast.IfExp):
+    a,b=num(t.body),num(t.orelse)
+    return a if num(t.test) else b
+   if isinstance(t,ast.Call) and isinstance(t.func,ast.Name) and not t.keywords and len(t.args)<=8:
+    a=[num(q) for q in t.args]
+    if t.func.id=='round' and len(a)>1 and abs(a[1])>9:raise ValueError()
+    return FN[t.func.id](*a)
+   raise ValueError()
+  v=value()
+  if not abs(v)<1e16:raise ValueError()
+  return v
+ return num(e)
+def start(v):
+ if v.get('op')=='code':
+  import code77
+  return code77.start(v)
+ z=v['text']
+ m=re.fullmatch(r'(.+?)(?:\||[ .]+(?:voorbeelden|tests)[ :]+)\s*([0-9.,=;: >→\-]+)',z,re.I)
+ check(m,'Geef de opdracht en minstens drie voorbeelden. Probeer “Arbor: per begonnen doos van 8 stuks kost het 3 euro | 0=0, 1=3, 8=3, 9=6”.')
+ goal,data=m.groups()
+ pairs=[]
+ for row in re.split('[,;]',data.strip().strip('.')):
+  q=re.fullmatch(r'\s*(-?\d{1,9}(?:\.\d{1,6})?)\s*(?:=|:|->|→)\s*(-?\d{1,12}(?:\.\d{1,6})?)\s*',row)
+  check(q,'Schrijf ieder voorbeeld als 1=5, 2=10. Gebruik een punt voor decimalen.')
+  pairs.append(tuple(float(t) if '.' in t else int(t) for t in q.groups()))
+ check(3<=len(pairs)<=60 and len(dict(pairs))==len(pairs),'Geef 3 tot 60 verschillende invoerwaarden.')
+ path=W/'Arbor.json';tree=IdeaTree(Node('ROOT',None,hypothesis=goal),path,W/'Arbor.md')
+ key=hashlib.sha256(json.dumps([goal,sorted(pairs)]).encode()).hexdigest()
+ memo=D/'77'/('proef-'+key+'.json');memo.parent.mkdir(exist_ok=True)
+ codehist=[]; attempts=[]
+ def attempt(code,parent):
+  code=code.strip().strip(chr(96)).removeprefix('return ').replace('math.ceil','ceil').replace('math.floor','floor')
+  if code in codehist or len(code)>320:return
+  try:vals=[bereken(code,x) for x,y in pairs]
+  except Exception:return
+  codehist.append(code)
+  bad=[(x,y,r) for (x,y),r in zip(pairs,vals) if abs(y-r)>1e-7]
+  insight=' '.join(f'x={x} verwacht {y}, kreeg {r}.'for x,y,r in bad[:4]) or 'Alle opgegeven controles geslaagd.'
+  n=Node(tree.next_child_id(parent),parent,depth=tree.get_node(parent).depth+1,hypothesis=code,status='done',score=len(vals)-len(bad),result=f'{len(vals)-len(bad)}/{len(vals)}',insight=insight)
+  tree.add_node(n);attempts.append(dict(formule=code,correct=n.score,fouten=bad))
+ reused=False
+ if okfile(memo,D) and memo.stat().st_size<16000:
+  for expr in json.loads(memo.read_text('utf8')):attempt(expr,'ROOT')
+  reused=bool(attempts)
+ def periodiek():
+  best=tree.get_best_done_node()
+  if not best or best.score==len(pairs):return
+  # Explore a periodic extension of candidates using durations and amounts stated in the task.
+  units=re.findall(r'\b(\d{1,7})\s*(?:minuten|uren|uur|dagen|stuks|weken|maanden|seconden|kilometers|km|meter)\b',goal.casefold())
+  for k in sorted(set(map(int,units)),reverse=True)[:6]:
+   if k<2 or not any(x>k for x,y in pairs):continue
+   for node in sorted(tree.get_all_nodes()[1:],key=lambda n:-n.score)[:4]:
+    if 'x' not in node.hypothesis or '//' in node.hypothesis and ('// '+str(k) in node.hypothesis):continue
+    try:amount=bereken(node.hypothesis,k)-bereken(node.hypothesis,0)
+    except Exception:continue
+    if not amount:continue
+    code=re.sub(r'\bx\b','(x % '+str(k)+')',node.hypothesis)
+    attempt(f'(x // {k}) * {amount} + ({code})',node.id)
+    if tree.get_best_done_node().score==len(pairs):return
+ periodiek()
+ for i in range(3):
+  b=tree.get_best_done_node()
+  if b and b.score==len(pairs) and len(attempts)>=2:break
+  hint='\n'.join(n.hypothesis+' => '+n.insight for n in tree.get_all_nodes()[1:][-6:])
+  system='Generate 3 different short alternative Python arithmetic expressions of the variable x for the rule. Use only constants, x, + - * / // %, comparisons, if else, min max ceil floor round abs. No powers, no code, no assignments. Prefer a general formula. Respond only as JSON {"expressions":["...","...","..."]}.'
+  q=goal+'\nInput x = expected output: '+data+'\nAvoid these mistakes, improve the best expressions:\n'+hint
+  body=dict(model='__SNEL__',stream=False,think=False,format={'type':'object','properties':{'expressions':{'type':'array','minItems':3,'maxItems':3,'items':{'type':'string'}}},'required':['expressions']},options=dict(temperature=.16+i*.18,num_predict=490,seed=77+i),messages=[dict(role='system',content=system),dict(role='user',content=q)])
+  req=ur.Request('http://127.0.0.1:11434/api/chat',json.dumps(body).encode(),{'Content-Type':'application/json'})
+  with ur.build_opener(ur.ProxyHandler({})).open(req,timeout=122)as r:response=json.load(r)
+  try:exprs=json.loads(response['message']['content'])['expressions']
+  except Exception:continue
+  for candidate in exprs:attempt(candidate,b.id if b else 'ROOT')
+  periodiek()
+ tree.save()
+ b=tree.get_best_done_node()
+ check(b,'Geen controleerbare formule gevonden. Geef een kortere rekenregel met x en minstens drie voorbeelden.')
+ js(W/'tests.json',dict(voorbeelden=pairs,hergebruik=reused,versies=attempts,beste=b.hypothesis))
+ tmp=memo.with_suffix('.'+ID+'.tmp');js(tmp,codehist[-16:]);tmp.replace(memo)
+ good=b.score==len(pairs)
+ if good:
+  (W/'formule.py').write_text('from math import ceil, floor\n\ndef formule(x):\n    return '+ast.unparse(ast.parse(b.hypothesis,mode='eval').body)+'\n','utf8')
+ return f"Arbor · {len(attempts)} formules getest · beste {b.result} goed"+(' · eerdere proef hergebruikt' if reused else '')+'.\n\n'+('Beste geteste formule' if good else 'Onvolledig, controleer de tegenvoorbeelden')+'  \n'+chr(96)+b.hypothesis+chr(96)+'\n\n'+b.insight+' De uitkomst geldt voor je opgegeven voorbeelden.'
+

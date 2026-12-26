@@ -1,0 +1,98 @@
+from spraak import *
+import tempfile
+def translate(txt):
+ sys.path.insert(0,str(S))
+ try:
+  from vertalen import translate as hy
+  z=hy(dict(lang='nederlands',text=txt,neg=False))['text'].strip()
+  check(not z.startswith('Controleer de codes'),'De getallen in de vertaling vragen om controle.')
+  return z
+ finally:sys.path.pop(0)
+def blend(y,f,tmp,isvideo):
+ plain=tmp/'nl.wav';wav(plain,y)
+ secs=len(y)/RATE
+ if isvideo:
+  # Bewaar de beelden, verleng het laatste beeld als de vertelling uitloopt.
+  c,n,fr,w,h=video(f);c.release()
+  d=n/fr
+  check(d<195,'Kies maximaal drie minuten voor nasynchronisatie.')
+  vf='scale=trunc(iw/2)*2:trunc(ih/2)*2,tpad=stop_mode=clone:stop_duration='+str(max(0,secs-d)+.15)
+  ff('-i',f,'-i',plain,'-map','0:v:0','-map','1:a:0','-vf',vf,'-af','loudnorm=I=-16:TP=-1.5:LRA=10,apad','-ar','44100','-t',round(max(d,secs),3),'-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',W/'Nederlands.mp4')
+  c,n,r,_,_=video(W/'Nederlands.mp4');c.release()
+  check(abs(n/r-max(d,secs))<.7,'De filmduur is niet bevestigd.')
+ else:
+  ff('-i',plain,'-af','loudnorm=I=-16:TP=-1.5:LRA=10','-ar','44100','-c:a','libmp3lame','-b:a','128k',W/'Vertelling.mp3')
+def start(v):
+ k=v['op'];f=bron(v['src'],VEXT+' '+AEXT+(' .txt .md' if k=='docu' else ''))
+ isvideo=f.suffix.lower() in VEXT.split();written=f.suffix.lower() in ('.txt','.md')
+ with tempfile.TemporaryDirectory(dir=D) as tmp:
+  tmp=Path(tmp);x=None;rows=[];lang='';dur=0
+  if written:
+   check(f.stat().st_size<=24000,'Kies een tekst tot 24 kB.')
+   transcript=f.read_text('utf-8-sig')
+  else:
+   if isvideo:
+    c,n,r,_,_=video(f);c.release();dur=n/r
+    check(k=='podcast' or dur<=180,'Kies video tot drie minuten voor een voice-over.')
+   try:x=lees(f,1500 if k=='podcast' else 180)
+   except ValueError:
+    if k!='docu' or not isvideo:raise
+   if x is not None:
+    dur=len(x)/RATE
+    lang,rows=luister(x)
+   check(rows or k=='docu' and isvideo,'Whisper herkende geen spraak. Gebruik een heldere opname.')
+   transcript=' '.join(r[2]for r in rows)
+   srt(W/'Bron.srt',groepen(rows))
+   js(W/'woorden.json',dict(taal=lang,woorden=rows))
+  (W/'Bron.txt').write_text(transcript,'utf8')
+  if k=='podcast':
+   y,cuts=podcast(x,rows)
+   wav(tmp/'spraak.wav',y)
+   ff('-i',tmp/'spraak.wav','-af','loudnorm=I=-16:TP=-1.5:LRA=10','-ar','44100','-b:a','128k','-c:a','libmp3lame',W/'Podcast.mp3')
+   check(abs(len(lees(W/'Podcast.mp3',1501))-len(y))<RATE*.35,'Lengte van de mp3 wijkt af.')
+   if len(transcript)>400:
+    note=qwen('Maak korte Nederlandstalige hoofdstuktitels met het begin in seconden. Gebruik uitsluitend de meegegeven getimede spraakregels. Vermeld geen verzonnen feiten.','\n'.join(f'{a:.1f} {t}' for a,b,t in groepen(rows))[:14600],fmt=None,limit=650)
+    (W/'Hoofdstukken.txt').write_text(note,'utf8')
+   else:(W/'Hoofdstukken.txt').write_text('\n'.join(f'{a:.1f} s  {t}' for a,b,t in groepen(rows)),'utf8')
+   title=f'**Podcast** · Whisper Turbo ({lang}) · {dur:.1f} → {len(y)/RATE:.1f} s. Ingekorte stiltes · {len(cuts)}. MP3 en ondertiteling staan in het pakket. Mogelijke stopwoorden en herhalingen zijn gemarkeerd voor controle.'
+  else:
+   if k=='docu':
+    pics=[im for _,im in sample(f,4,640)]if isvideo else None
+    size=min(105,max(14,round(dur*2))) if dur else 75
+    voice=qwen('Maak één bondige, feitelijke, Nederlandse documentairetekst van maximaal '+str(size)+' woorden. Alleen de te spreken tekst. Geen titels of opmerkingen. Vermijd afkortingen en benoem zowel de handeling als het resultaat. Beschrijf alleen zichtbare gebeurtenissen of de gegeven feiten. Geen persoonlijke gegevens.','Bronmateriaal\n'+transcript[:11500],pics,fmt=None,limit=360)
+    label='Mini-documentaire met Qwen 9B'
+   else:
+    check(len(transcript)<2700,'Kies een kortere opname met maximaal 2700 transcripttekens.')
+    chunks=[];part=''
+    for a,b,t in groepen(rows):
+     if len(part)+len(t)>620:chunks.append(part);part=''
+     part=(part+' '+t).strip()
+    if part:chunks.append(part)
+    voice=' '.join((translate(txt) if lang!='nl' else txt) for txt in chunks)
+    label='Nederlandse voice-over'+(' via Hy-MT3' if lang!='nl' else '')
+   voice=voice.strip().strip('"“”')
+   check(len(voice)>4 and not re.search(r'(?i)https?://|<\||www[.]',voice),'Geen geschikte verteltekst.')
+   (W/'Verteltekst.txt').write_text(voice,'utf8')
+   parts=[];s=''
+   for t in re.split(r'(?<=[.!?])\s+',voice):
+    if s and len(s)+len(t)>340:parts.append(s);s=''
+    s=(s+' '+t).strip()
+   if s:parts.append(s)
+   check(len(parts)<=9,'Verdeel de opname in kortere fragmenten.')
+   y=np.concatenate([speak(t,tmp/('deel'+str(i)+'.wav'))for i,t in enumerate(parts)])
+   if isvideo and dur>1:
+    speed=min(1.28,max(.88,len(y)/RATE/dur))
+    wav(tmp/'stem.wav',y)
+    y=np.frombuffer(ff('-i',tmp/'stem.wav','-af','atempo='+str(round(speed,4)),'-ar',RATE,'-ac',1,'-f','s16le','pipe:1'),dtype='<i2')
+   blend(y,f,tmp,isvideo)
+   _,dub=luister(y,'nl')
+   check(dub,'De nieuwe stem was bij teruglezen niet verstaanbaar.')
+   srt(W/'Nederlands.srt',groepen(dub))
+   read=' '.join(t[2]for t in dub);(W/'Teruggelezen.txt').write_text(read,'utf8')
+   import difflib
+   norm=lambda t:re.findall(r'\w+',t.casefold())
+   score=difflib.SequenceMatcher(None,norm(voice),norm(read)).ratio()
+   title='**'+label+'** · Pocket Nederlands 24L · '+str(round(len(y)/RATE,1))+' s. '+('MP4 met nieuwe stem en losse ondertitels. De stem volgt de clipduur, zonder lipsynchronisatie.' if isvideo else 'MP3 met verteltekst en ondertitels.')+' Overeenkomst bij teruglezen '+str(round(100*score))+'%. Controleer de tekst en timing.'
+  file=O/('Stem76-'+ID+'.wav')
+  wav(file,y[:RATE*45])
+  return dict(text=title+(' De luisterproef is de eerste 45 seconden.' if len(y)>RATE*45 else ''),file=file.name,sha=sha(file))

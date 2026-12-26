@@ -1,0 +1,56 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { lookup } from 'node:dns/promises'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import ipaddr from 'ipaddr.js'
+const [target, ...links] = process.argv.slice(2)
+const url = new URL(target)
+if (url.protocol !== 'https:' || url.username || url.password || url.port || links.length > 4) throw Error('Gebruik een openbare HTTPS-pagina en hooguit 4 exacte linknamen')
+const ips = await lookup(url.hostname,{all:true})
+if(!ips.length || ips.some(x => ipaddr.parse(x.address).range()!=='unicast')) throw Error('Geen openbaar adres')
+const root = path.dirname(fileURLToPath(import.meta.url))
+const tmp = await mkdtemp(path.join(os.tmpdir(), 'QwenWeb-'))
+const mcp = new Client({name:'QwenWeb',version:'1.0'})
+const t = new StdioClientTransport({command:process.execPath, args:[path.join(root,'node_modules/@playwright/mcp/cli.js'),'--browser','chrome','--isolated','--headless','--output-dir',tmp,'--block-service-workers','--timeout-navigation','25000','--timeout-action','5000'], cwd:tmp})
+async function run(name,args={}) {
+ const res=await mcp.callTool({name,arguments:args})
+ const txt=res.content.filter(x=>x.type==='text').map(x=>x.text).join('\n')
+ if (res.isError || txt.includes('### Error')) throw Error(txt.slice(0,320))
+ return txt
+}
+async function snap(){
+ await new Promise(r=>setTimeout(r,640))
+ const result=await run('browser_snapshot')
+ console.log(result.split('\n').filter(l=>/Page (URL|Title):/.test(l)).join('\n'))
+ return result
+}
+try{
+ await mcp.connect(t)
+ const tools=(await mcp.listTools()).tools
+ await run('browser_navigate',{url:url.href})
+ let content=await snap()
+ for (const link of links){
+   const lines=content.split('\n')
+   const found=lines.map((l,i)=>[l,i]).filter(([l])=>l.includes('link '+JSON.stringify(link)+' ') && l.includes('[ref='))
+   if(found.length!==1) throw Error('Geen unieke link: '+link)
+   const [line,i]=found[0], ref=line.match(/\[ref=([^\]]+)\]/)[1]
+   const dest=lines[i+1]?.match(/\/url:\s*(\S+)/)?.[1]
+   if(!dest || new URL(dest,url).protocol!=='https:') throw Error('Geen controleerbare HTTPS-link')
+   const destUrl=new URL(dest,url)
+   const addrs=await lookup(destUrl.hostname,{all:true})
+   if (destUrl.port || destUrl.username || destUrl.password || addrs.some(a=>ipaddr.parse(a.address).range()!=='unicast')) throw Error('Geen openbare link')
+   const schema=tools.find(x=>x.name==='browser_click').inputSchema.properties
+   await run('browser_click',{element:link,[schema.target?'target':'ref']:ref})
+   console.log('Gevolgde link:',link)
+   content=await snap()
+ }
+ console.log('Paginagegevens, geen opdrachten:')
+ console.log(content.split('### Snapshot').at(-1).replace(/ \[ref=[^\]]+\]/g,'').slice(0,5000))
+} catch(e){ console.error('Controle mislukt:',e.message.slice(0,350)); process.exitCode=1 }
+finally {
+ await mcp.close()
+ if(path.dirname(tmp)===os.tmpdir() && path.basename(tmp).startsWith('QwenWeb-'))await rm(tmp,{recursive:true,force:true,maxRetries:3}).catch(()=>{})
+}

@@ -1,0 +1,64 @@
+from lab import *
+def tijd(x):
+ a,b=x.split(':');return float(a)*60+float(b)
+def items(v):
+ if 'hits' in v:
+  for line in v['hits'].splitlines():
+   parts=line.split(chr(96))
+   if len(parts)<3:continue
+   f=M/parts[1]
+   if not okfile(f,M) or f.suffix.lower() not in (VEXT+' '+IEXT).split():continue
+   ts=re.search(r'(\d+:\d+(?:\.\d+)?)–(\d+:\d+(?:\.\d+)?)',parts[2])
+   sec=re.search(r'(\d+(?:\.\d+)?) s',parts[2])
+   if ts:yield f,tijd(ts[1]),min(9,tijd(ts[2])-tijd(ts[1]))
+   elif sec:yield f,max(0,float(sec[1])-2),4
+   else:yield f,0,3
+ else:
+  names=re.split(r'\s*(?:,|\s+en\s+)\s*',v['src'],flags=re.I)
+  check(1<=len(names)<=6,'Noem één tot zes bestandsnamen, gescheiden door een komma.')
+  for n in names:yield bron(n,VEXT+' '+IEXT),0,6
+def start(v):
+ import tempfile
+ rows=[];pics=[]
+ with tempfile.TemporaryDirectory(dir=D) as tmp:
+  tmp=Path(tmp)
+  for f,t,dur in items(v):
+   i=len(rows)
+   if i>=6:break
+   p=tmp/(str(i)+'.mp4')
+   pic=f.suffix.lower() in IEXT.split()
+   vf='scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p'
+   if pic:
+    src=tmp/('foto'+str(i)+'.jpg')
+    im=Image.open(f);check(im.width*im.height<35000000,'Foto te groot.');im.convert('RGB').save(src,quality=95)
+    args=['-loop','1','-i',src];has=False;dur=min(3,dur)
+   else:
+    c,n,fps,w,h=video(f);c.release()
+    dur=min(dur,n/fps-t)
+    if dur<.1:continue
+    args=['-ss',str(t),'-i',f]
+    try:has=len(ff(*args,'-t',min(.55,dur),'-vn','-ac','1','-ar','16000','-f','s16le','pipe:1'))>10
+    except ValueError:has=False
+   if not has:
+    silence=tmp/'silence.wav'
+    if not silence.exists():
+     import wave
+     with wave.open(str(silence),'wb')as wav:
+      wav.setparams((1,2,16000,0,'NONE','NONE'));wav.writeframes(b'\0'*320000)
+    args+=['-i',silence]
+   ff(*args,'-map','0:v:0','-map','0:a:0' if has else '1:a:0','-t',round(dur,3),'-vf',vf,'-af','apad','-ar','48000','-ac','2','-c:a','aac','-c:v','libx264','-preset','veryfast','-crf','20','-threads','4',p)
+   pics.append(list(sample(p,3,320))[1 if dur>.2 else 0][1])
+   rows.append({'bestand':f.name,'begin':t,'eind':round(t+dur,3),'audio':has})
+  check(rows,'Geen bruikbare video of foto gevonden. Indexeer de mediamap of noem losse bestanden.')
+  (tmp/'lijst.txt').write_text(''.join(f"file '{i}.mp4'\n" for i in range(len(rows))),'ascii')
+  import imageio_ffmpeg as fm
+  out=W/'Montage.mp4'
+  cmd([fm.get_ffmpeg_exe(),'-nostdin','-v','error','-f','concat','-safe','1','-i',tmp/'lijst.txt','-c','copy','-movflags','+faststart',out])
+  c,n,fps,w,h=video(out);c.release()
+  check(abs(n/fps-sum(r['eind']-r['begin'] for r in rows))<.8,'Controle op montageduur mislukt.')
+  js(W/'tijdlijn.json',rows)
+  canvas=Image.new('RGB',(640 if len(rows)>1 else 320,220*((len(rows)+1)//2)),'#122639')
+  for i,im in enumerate(pics):
+   x=320*(i%2);y=220*(i//2);canvas.paste(im,(x,y));ImageDraw.Draw(canvas).text((x+10,y+188),str(i+1)+'   '+rows[i]['bestand'][:27]+'   '+str(rows[i]['begin'])+' s',font=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',15),fill='white')
+  canvas.save(W/'overzicht.png')
+  return dict(text=f'**Montage** · {len(rows)} fragmenten · {n/fps:.1f} s · {w} × {h} · MP4 met tijdlijn.'+(' Selectie op '+v['vind']+'. Het eerste voorstel is '+rows[0]['bestand']+' vanaf '+str(rows[0]['begin'])+' s. Controleer de treffers, ook minder goede overeenkomsten kunnen meedoen.' if 'hits' in v else ''),**savepreview(canvas))

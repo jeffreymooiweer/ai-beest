@@ -1,0 +1,37 @@
+import {chromium} from 'playwright'
+import {pathToFileURL} from 'node:url'
+import {resolve} from 'node:path'
+import fs from 'node:fs/promises'
+import {once} from 'node:events'
+const folder=resolve(process.argv[2]), phase=process.argv[3]
+if(!/^__WERK_ESC__\\Werkbomen\\[\w-]+$/i.test(folder)||!['voor','na'].includes(phase))throw Error('Onjuist proefpad')
+const {server}=await import(pathToFileURL(resolve(folder,'app.js')))
+server.listen(0,'127.0.0.1')
+await once(server,'listening')
+const origin='http://127.0.0.1:'+server.address().port
+const rows=JSON.parse(await fs.readFile(resolve(folder,'prijslijst.json')))
+const browser=await chromium.launch({channel:'chrome',headless:true})
+let result=[]
+try{
+ for(const width of [390,1280]){
+  const ctx=await browser.newContext({viewport:{width,height:790},serviceWorkers:'block'})
+  await ctx.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
+  if(phase==='voor'&&width===390)await ctx.tracing.start({screenshots:true,snapshots:true})
+  const page=await ctx.newPage(),errors=[]
+  page.setDefaultTimeout(4500)
+  page.on('pageerror',e=>errors.push(String(e).slice(0,90)))
+  for(const [i,row] of rows.entries()){
+   const response=page.waitForResponse(x=>x.url()===origin+'/prijs?i='+i)
+   await page.goto(origin+'/?i='+i)
+   const data=await (await response).json()
+   await page.locator('output').waitFor({state:'visible'})
+   const value=Number((await page.locator('output').innerText()).replace('€','').replace(',','.').trim())
+   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)
+   result.push({width,i,api:data.totaal,scherm:value,overflow,fouten:errors.length})
+   if(i===0)await page.screenshot({path:resolve(folder,phase+'-'+width+'.png')})
+  }
+  if(phase==='voor'&&width===390)await ctx.tracing.stop({path:resolve(folder,'browsercontrole.zip')})
+  await ctx.close()
+ }
+}finally{await browser.close();server.closeAllConnections();server.close()}
+console.log(JSON.stringify(result))

@@ -1,0 +1,26 @@
+from pathlib import Path
+import subprocess as sp,re,sys,json,urllib.request
+if len(sys.argv)<3:raise SystemExit('zicht.cmd venster.png "Bewaren"')
+src=Path(sys.argv[1]).resolve(strict=True)
+label=' '.join(sys.argv[2:]).strip()
+if src.suffix.lower() not in ('.png','.jpg','.jpeg') or not src.is_file() or src.stat().st_size>20000000:raise SystemExit('Gebruik PNG of JPEG tot 20 MB.')
+if not label or len(label)>110:raise SystemExit('Gebruik een korte omschrijving.')
+base=Path(r'__APP_WIN__')
+exe=base/'Tools/Vision/llama-mtmd-cli.exe'
+model=base/'weights/ui-tars'
+gpu=False
+try:
+ with urllib.request.urlopen('http://127.0.0.1:11434/api/ps',timeout=2) as r:
+  gpu=sum(m['size_vram'] for m in json.load(r)['models'])<8700000000
+except Exception:pass
+args=[str(exe),'-m',str(model/'UI-TARS-1.5-7B-q4_k_m.gguf'),'--mmproj',str(model/'UI-TARS-1.5-7B-f16.mmproj'),'--image',str(src),'--no-warmup','-t','7','-c','4096','-n','52','--temp','0','-p','Output only the coordinate of the button labelled '+label+' on this screen.']
+for usegpu in ([True,False] if gpu else [False]):
+ try:
+  r=sp.run(args+(['-ngl','99'] if usegpu else ['-ngl','0','--no-mmproj-offload','--device','none']),stdin=sp.DEVNULL,capture_output=True,timeout=140)
+  if r.returncode==0:break
+ except sp.TimeoutExpired:raise SystemExit('Geen antwoord binnen 140 seconden.')
+if r.returncode:raise SystemExit('UI-TARS kon dit beeld niet verwerken.')
+pt=re.search(rb'\(\s*(\d{1,5})\s*,\s*(\d{1,5})\s*\)',r.stdout)
+if not pt: raise SystemExit('Geen eenduidig voorstel. Controleer met OCR.')
+x,y=map(int,pt.groups())
+print('UI-TARS '+('Vulkan' if usegpu else 'CPU')+' voorstel ('+str(x)+','+str(y)+'). Geen klik. Controleer met OCR.')

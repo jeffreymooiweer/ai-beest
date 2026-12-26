@@ -1,0 +1,37 @@
+from pathlib import Path
+import sys,subprocess,hashlib,time,json,urllib.request as ur,os,re
+D=Path('__MODELLEN__/Proeven84')
+def sha(f):
+ with f.open('rb') as r:return hashlib.file_digest(r,'sha256').hexdigest()
+def get(repo,files,out):
+ z=json.load(ur.urlopen('https://huggingface.co/api/models/'+repo+'?blobs=true',timeout=25));entries={r['rfilename']:r for r in z['siblings']}
+ for k in files or [k for k in entries if k.endswith(('.safetensors','.json','.txt','.model'))]:
+  assert re.fullmatch(r'[A-Za-z0-9._+/ -]+',k) and not '..' in k and not k.startswith('/')
+  ob=entries[k];dig=ob.get('lfs',{}).get('sha256');p=out/k;p.parent.mkdir(exist_ok=True,parents=True);tmp=p.with_suffix(p.suffix+'.part')
+  if not p.exists():
+   u='https://huggingface.co/'+repo+'/resolve/'+z['sha']+'/'+k
+   print(p.name,ob['size'],flush=True)
+   if not tmp.exists() or tmp.stat().st_size!=ob['size']:
+    c=['curl.exe','--retry','4','--retry-delay','3','--proto','=https','--proto-redir','=https','--connect-timeout','24','--speed-time','55','--speed-limit','1000','-fsSL','-C','-','-o',str(tmp),u]
+    subprocess.run(c,check=True)
+   f=tmp
+  else:f=p
+  assert f.stat().st_size==ob['size']
+  hash=sha(f)
+  assert hash==dig if dig else hashlib.sha1(b'blob '+str(f.stat().st_size).encode()+b'\0'+f.read_bytes()).hexdigest()==ob['blobId']
+  if f!=p:f.replace(p)
+  with open(D/'gewichten.jsonl','a',encoding='utf8') as l:l.write(json.dumps([repo,z['sha'],k,hash])+'\n')
+  print(p.name,'SHA OK',flush=True)
+if __name__=='__main__':
+ for i in sys.argv[1:]:
+  d=D/i
+  try:
+   if i=='78':get('realrebelai/Boogu-Image-Edit_GGUFs',['boogu-edit-dit-Q4_0.gguf'],d)
+   if i=='80':get('dots-studio/dots.tts-mf',None,d)
+   if i=='81':get('SebastianAldrin/Nex-N2-mini-GGUF',['Nex-N2-mini-IQ3_XXS.gguf'],d)
+   if i=='82':get('InternScience/Agents-A1-Q4_K_M-GGUF',['Agents-A1-Q4_K_M.gguf','Agents-A1-mmproj.gguf'],d)
+   if i=='83':
+    get('realrebelai/KREA-2_GGUFs',['TURBO/Krea-2-Turbo-Q4_K_M.gguf'],d)
+    get('Qwen/Qwen3-VL-4B-Instruct-GGUF',['Qwen3VL-4B-Instruct-Q4_K_M.gguf'],d)
+    get('Comfy-Org/Wan_2.1_ComfyUI_repackaged',['split_files/vae/wan_2.1_vae.safetensors'],d)
+  except Exception as e:print('MIS',i,str(e)[:95],flush=True)

@@ -1,0 +1,38 @@
+import {chromium} from 'playwright'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import {randomUUID} from 'node:crypto'
+const [repo,button,field,expected]=process.argv.slice(2)
+if(!repo||[button,field].some(v=>v&&!/^[#.][a-zA-Z][\w-]{0,49}$/.test(v)))throw Error('Gebruik #id of .klasse')
+const b=await chromium.launch({channel:'chrome',headless:true})
+try{
+ const ctx=await b.newContext({acceptDownloads:false,serviceWorkers:'block'})
+ ctx.setDefaultTimeout(7500)
+ const root=await fs.realpath(repo)
+ await ctx.route('**/*',async r=>{
+  const u=new URL(r.request().url())
+  if(u.origin!=='https://project.invalid'||r.request().method()!=='GET')return r.abort()
+  const file=path.resolve(root,'.'+decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname))
+  const real=await fs.realpath(file).catch(()=>null)
+  if(!real||!real.startsWith(root+path.sep)||!/\.(html|css|m?js|png|jpe?g|webp|svg|ico|woff2?)$/i.test(real))return r.fulfill({status:404,body:''})
+  await r.fulfill({path:real,headers:{'Content-Security-Policy':"default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'; frame-src 'none'"}})
+ })
+ const p=await ctx.newPage(),errors=[]
+ p.on('pageerror',err=>errors.push(err.message.slice(0,125)))
+ p.on('dialog',d=>d.dismiss())
+ for(const [w,h] of [[1280,800],[390,844]]){
+   await p.setViewportSize({width:w,height:h})
+   await p.goto('https://project.invalid/')
+   if(button)await p.locator(button).click()
+   const actual=(await p.locator(field||'body').innerText()).trim()
+   const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)
+   const dest=path.join('__WERK__','Webcontrole')
+   await fs.mkdir(dest,{recursive:true})
+   if((await fs.realpath(dest)).toLowerCase()!==path.resolve(dest).toLowerCase())throw Error('Geen doorverwijzing')
+   const shot=path.join(dest,randomUUID().slice(0,8)+'-'+w+'.png')
+   await p.screenshot({path:shot})
+   const ok=!errors.length&&!overflow&&(!expected||actual===expected)
+   console.log(JSON.stringify({breedte:w,tekst:actual.slice(0,250),buitenBeeld:overflow,fouten:errors.slice(0,3),beeld:shot,ok}))
+   if(!ok)process.exitCode=2
+ }
+}finally{await b.close()}

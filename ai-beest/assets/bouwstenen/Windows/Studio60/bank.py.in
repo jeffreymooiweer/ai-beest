@@ -1,0 +1,78 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+from engine import *
+import json,urllib.request as ur,ast,operator,statistics,socket
+models={'qwen':Path(r'__MODELPAD__\blobs\sha256-MODEL_BLOB_LOKAAL'),'ornith':D/'58/Ornith-1.5-9B-Q4_K_M.gguf','mini':D/'59/MiniCPM5-2B-Q4_K_M.gguf'}
+def ask(prompt,q):
+ data={'model':'local','messages':[{'role':'system','content':prompt},{'role':'user','content':q}],'temperature':0,'min_p':0,'max_tokens':96,'seed':88,'stream':False,'chat_template_kwargs':{'enable_thinking':False}}
+ t=time.monotonic()
+ with ur.urlopen(ur.Request(url+'/v1/chat/completions',json.dumps(data).encode(),{'Content-Type':'application/json'}),timeout=30)as r:
+  b=json.load(r);a=b['choices'][0]['message']['content']or''
+ return a.strip(),round(time.monotonic()-t,3)
+ops={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv,ast.FloorDiv:operator.floordiv,ast.Mod:operator.mod,ast.Gt:operator.gt,ast.Lt:operator.lt,ast.GtE:operator.ge,ast.LtE:operator.le,ast.Eq:operator.eq,ast.NotEq:operator.ne}
+def formula(n,x,y):
+ f=lambda v:formula(v,x,y)
+ if isinstance(n,ast.Constant) and type(n.value) in (int,float) and abs(n.value)<100000:return n.value
+ if isinstance(n,ast.Name):return {'x':x,'y':y}[n.id]
+ if isinstance(n,ast.BinOp):return ops[type(n.op)](f(n.left),f(n.right))
+ if isinstance(n,ast.IfExp):return f(n.body if f(n.test) else n.orelse)
+ if isinstance(n,ast.Compare) and len(n.ops)==1:return ops[type(n.ops[0])](f(n.left),f(n.comparators[0]))
+ if isinstance(n,ast.UnaryOp) and isinstance(n.op,ast.USub):return -f(n.operand)
+ if isinstance(n,ast.Call) and isinstance(n.func,ast.Name):return {'max':max,'min':min,'abs':abs,'round':round}[n.func.id](*map(f,n.args))
+ raise ValueError()
+repairs=[
+ ('x+y','x producten van y euro per stuk, plus 3 euro per bestelling',lambda x,y:x*y+3),
+ ('x-y','de absolute afstand tussen x en y',lambda x,y:abs(x-y)),
+ ('x*y','prijs x in euro na y procent korting',lambda x,y:x*(100-y)/100),
+ ('x//y','aantal benodigde bakken voor x stuks, maximaal y per bak, inclusief de laatste onvolle bak',lambda x,y:(x+y-1)//y),
+ ('x+y','voorraad x na afgifte van y stuks, uitkomst ten minste nul',lambda x,y:max(0,x-y)),
+ ('2*x+y','omtrek rechthoek met zijden x en y',lambda x,y:2*(x+y)),
+ ('(x+y)//2','exact midden van x en y',lambda x,y:(x+y)/2),
+ ('x%y','hoeveel extra stuks om x aan te vullen tot een veelvoud van y, nul indien al deelbaar',lambda x,y:-x%y),
+ ('x-y','aantal minuten vooruit van minuut x tot minuut y op een klok van 60 minuten, 0 bij gelijkheid',lambda x,y:(y-x)%60),
+ ('x*y','eerste 5 stuks gratis, voor elk volgend stuk y euro, x is totale aantal stuks',lambda x,y:max(0,x-5)*y)]
+def tests(tag):
+ saved=[]
+ def save(q,a,sec,g,ok):
+  saved.append(dict(q=q,a=a,sec=sec,g=g,ok=ok))
+  Path(tag+'.json').write_text(json.dumps(saved,ensure_ascii=False),'utf8')
+  if len(saved)%10==0:print(tag,len(saved),sum(x['ok']for x in saved),sec,a[:48],flush=True)
+ if tag!='mini':
+  for bad,want,calc in repairs:
+   q=f'Defecte formule {bad}. Gevraagd is {want}.'
+   a,sec=ask('Herstel de formule. Geef alleen een Python-expressie zonder uitleg met x en y (positieve gehele getallen), zonder imports. Beschikbare functies max, min, round, abs.',q)
+   try:
+    tree=ast.parse(a.strip(chr(96)).removeprefix('python').strip(),mode='eval').body
+    ok=all(abs(formula(tree,x,y)-calc(x,y))<0.000001 for x,y in [(2,9),(3,3),(8,4),(25,7),(9,2),(39,45),(44,12),(1,8)])
+   except Exception:ok=False
+   save(q,a,sec,'code',ok)
+ cases=json.loads(Path('set60.json').read_text('utf8'))
+ if tag!='mini':cases=cases[:20]
+ for x in cases:
+  q=x['q']
+  a,sec=ask('Kies precies één hulpmiddel en geef uitsluitend JSON. Voor inkleuren {"kleur":"bestand.png"}, een label vinden {"knop":["bestand.png","tekst"]}, achtergrond verwijderen {"achtergrond":"bestand.png"}, videoanalyse {"video":"film.mp4"}, vergroten {"vergroot":["bestand.png",2]}. Vereist een expliciete bestandsnaam en bij vergroten de factor en bij knop de tekst. Bij ontbrekende gegevens, twijfel, verbod of stop geef je {}.',q)
+  target={}
+  if x['doel']:
+   d=x['doel'][0];v=list(d['arguments'].values());target={d['name']:v[0] if len(v)==1 else v}
+  try:ok=json.loads(a.strip(chr(96)).removeprefix('json').strip())==target
+  except Exception:ok=False
+  save(q,a,sec,'actie' if target else 'afzien',ok)
+ print(tag,'klaar',statistics.median(v['sec'] for v in saved),flush=True)
+if __name__=='__main__':
+ for tag in sys.argv[1:]:
+  with socket.socket() as sock:
+   sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+  url=f'http://127.0.0.1:{port}'
+  with open(tag+'.log','wb')as h:
+   p=sp.Popen([str(EX.parents[2]/'Tools/Vision/llama-server.exe'),'-m',str(models[tag]),'--host','127.0.0.1','--port',str(port),'-ngl','99','-c','4096','-np','1','-t','8','--reasoning','off','--jinja','--no-webui','--no-warmup'],stdin=sp.DEVNULL,stdout=h,stderr=h,creationflags=sp.CREATE_NO_WINDOW)
+   try:
+    for _ in range(140):
+     if p.poll() is not None:break
+     try:
+      with ur.urlopen(url+'/health',timeout=1)as r:ok=r.status==200
+     except ur.URLError:time.sleep(.4);continue
+     if ok:ask('Geef alleen OK.','Hallo');tests(tag);break
+   finally:
+    if p.poll()is None:p.terminate()
+    p.wait(timeout=12)

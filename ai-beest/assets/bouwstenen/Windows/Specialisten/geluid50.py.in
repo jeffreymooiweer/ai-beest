@@ -1,0 +1,179 @@
+"""Tijdgebonden audio-index. Geen netwerk, geen microfoon, alleen reguliere mediabestanden."""
+from pathlib import Path
+import os,json,re,time,sys,subprocess,sqlite3,uuid,msvcrt
+APP=Path(__file__).parent.resolve()
+B=APP.parent/'Proef52'
+Q=APP/'wachtrij'
+MED=Path('__WERK__/Mediamap')
+INDEX=Q/'geluid50.db'
+RATE=16000
+WIN=6
+STEP=4
+LIMIT=160
+def vraag(v):
+ if v.get('actie')not in ('index','zoek') or v.get('actie')=='zoek' and not 2<=len(v.get('text','').strip())<=300:raise ValueError('Gebruik een korte zoekvraag over geluid.')
+ if Q.resolve()!=Q:raise ValueError('Controleer de wachtrij.')
+ tmp=Q/('geluid-'+uuid.uuid4().hex)
+ req=tmp.with_suffix('.vraag');res=tmp.with_suffix('.antwoord')
+ tmp.write_text(json.dumps({k:v.get(k,'')for k in ('actie','text')}),'utf8')
+ tmp.replace(req)
+ def start():
+  env={**os.environ,'HF_HUB_OFFLINE':'1','HF_HUB_DISABLE_TELEMETRY':'1','HF_HUB_DISABLE_PROGRESS_BARS':'1','TOKENIZERS_PARALLELISM':'false','PYTHONUTF8':'1','MKL_NUM_THREADS':'6','OMP_NUM_THREADS':'6','OPENBLAS_NUM_THREADS':'1'}
+  subprocess.Popen([APP.parent/'Atelier48/venv/Scripts/python.exe','-I',Path(__file__).resolve()],cwd=APP,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True,creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP,env=env)
+ try:
+  start()
+  for i in range(1850):
+   if res.is_file():
+    z=json.loads(res.read_text('utf8'))
+    if 'text' not in z:raise ValueError('Zoeken op geluid is gestopt. Controleer het bestand en probeer opnieuw.')
+    return z
+   if i in (38,126) and req.exists():start()
+   time.sleep(.25)
+  raise ValueError('De geluidsindex is bezet. Probeer het later opnieuw.')
+ finally:
+  req.unlink(missing_ok=True);res.unlink(missing_ok=True)
+def stamp(p):
+ st=p.stat()
+ return f'{st.st_size}:{st.st_mtime_ns}'
+def files():
+ if MED.resolve()!=MED or not MED.is_dir():raise ValueError('Mediamap onbereikbaar.')
+ for parent,folders,names in os.walk(MED,followlinks=False):
+  p=Path(parent)
+  folders[:]=sorted(d for d in folders if not d.startswith(('.','~')) and not (p/d).is_junction() and (p/d).resolve()==(p/d) and (p/d).is_relative_to(MED))
+  for name in sorted(names):
+   f=p/name
+   if re.search(r'(?i)password|wachtwoord|credential|secret|cookie|token|key|auth|private|sessie|^\.|^~',name):continue
+   if f.suffix.lower() not in ('.mp3','.wav','.m4a','.opus','.ogg','.flac','.aac','.mp4','.mkv','.mov','.webm'):continue
+   try:
+    if f.is_file()and f.resolve()==f and 1<f.stat().st_size<=512000000:yield f
+   except OSError:continue
+def chunks(f,start,deadline):
+ import av,numpy as np
+ with f.open('rb') as src,av.open(src,mode='r',options={'protocol_whitelist':'file','format_whitelist':'wav,mp3,flac,ogg,aac,mov,matroska,webm','enable_drefs':'0','use_absolute_path':'0'}) as m:
+  if not m.streams.audio:return
+  stream=m.streams.audio[0]
+  if stream.codec_context.channels>8 or stream.codec_context.sample_rate>192000 or stream.codec_context.sample_rate<6000:raise ValueError('Audioformaat.')
+  r=av.AudioResampler(format='flt',layout='mono',rate=RATE)
+  origin=(m.start_time or 0)/av.time_base
+  if start>8:
+   try:m.seek(int((origin+start-5)*av.time_base),backward=True)
+   except Exception:pass
+  def frames():
+   for a in m.decode(stream):
+    if time.monotonic()>deadline:raise TimeoutError()
+    yield from r.resample(a)
+   yield from r.resample(None)
+  buf=np.empty(0,dtype=np.float32);pos=start*RATE
+  tail=0;cnt=0
+  for fr in frames():
+   x=fr.to_ndarray().reshape(-1)
+   t=round((float(fr.time)-origin)*RATE)if fr.time is not None else tail
+   tail=t+len(x)
+   if tail<=pos:continue
+   if t>pos+len(buf)+RATE:
+    if len(buf)>=RATE*.35:yield pos/RATE,buf
+    pos=t;buf=np.empty(0,dtype=np.float32)
+   if t>pos+len(buf):buf=np.pad(buf,(0,t-pos-len(buf)))
+   buf=np.concatenate((buf,x[max(0,pos+len(buf)-t):]))
+   while len(buf)>=RATE*WIN:
+    yield pos/RATE,buf[:RATE*WIN]
+    pos+=STEP*RATE;buf=buf[STEP*RATE:];cnt+=1
+  if len(buf)>(RATE*(WIN-STEP+.1)if cnt else RATE*.25):yield pos/RATE,buf
+_model=None
+def encode(item):
+ global _model
+ import torch,numpy as np
+ if _model is None:
+  torch.set_num_threads(6)
+  from transformers import AutoConfig,AutoModel,AutoProcessor
+  src=B/'modellen/gemma'
+  conf=AutoConfig.from_pretrained(src,local_files_only=True)
+  conf.vision_config=None
+  processor=AutoProcessor.from_pretrained(src,local_files_only=True)
+  model=AutoModel.from_pretrained(src,local_files_only=True,config=conf,dtype=torch.float32).eval()
+  _model=(processor,model)
+ proc,net=_model
+ params=dict(text=['task: search result | query: '+item])if isinstance(item,str)else dict(audio=[item],sampling_rate=RATE)
+ with torch.inference_mode():
+  x=proc(**params,return_tensors='pt',padding=True)
+  m=x['attention_mask'].unsqueeze(-1).float()
+  v=(net(**x).last_hidden_state.float()*m).sum(1)/m.sum(1)
+  a=torch.nn.functional.normalize(v,dim=-1).numpy()[0]
+  if a.shape!=(768,)or not np.isfinite(a).all():raise ValueError('Ongeldige vector.')
+  return a
+def main(job):
+ from contextlib import closing
+ import numpy as np
+ deadline=time.monotonic()+345
+ entries={str(f.relative_to(MED)):f for f in files()}
+ with closing(sqlite3.connect(INDEX,timeout=8))as db:
+  db.execute('pragma secure_delete=on')
+  db.execute('create table if not exists tracks(name text primary key, version text, next integer, status text)')
+  db.execute('create table if not exists fragments(name text, start real, end real, vector blob, primary key(name,start))')
+  known={}
+  with db:
+   for n,key,pos,status in db.execute('select * from tracks').fetchall():
+    if n not in entries or stamp(entries[n])!=key:
+     db.execute('delete from tracks where name=?',(n,));db.execute('delete from fragments where name=?',(n,))
+    else:known[n]=(pos,status)
+  todo=[n for n in entries if n not in known or known[n][1]=='bezig']
+  if job['actie']=='index':todo+=[n for n in entries if known.get(n,(0,''))[1]=='fout']
+  count=0;limited=False
+  for n in todo[:40]:
+   if time.monotonic()>deadline or count>=LIMIT:break
+   f=entries[n];ver=stamp(f);pos=known.get(n,(0,None))[0];status='klaar'
+   try:
+    for t,x in chunks(f,pos,deadline):
+     if count>=LIMIT or time.monotonic()>deadline:status='bezig';break
+     if np.max(np.abs(x))>.001 and np.std(x)>.00025:
+      v=encode(x)
+      db.execute('insert or replace into fragments values(?,?,?,?)',(n,t,t+len(x)/RATE,v.astype('<f2').tobytes()))
+     pos=round(t+STEP,3);count+=1
+    if stamp(f)!=ver:raise OSError()
+   except TimeoutError:status='bezig'
+   except Exception as e:
+    if os.getenv('QWEN_TESTLOG'):print(n,type(e).__name__,str(e)[:100],file=sys.stderr)
+    status='fout';pos=0
+    db.execute('delete from fragments where name=?',(n,))
+   db.execute('insert or replace into tracks values(?,?,?,?)',(n,ver,pos,status));db.commit()
+   known[n]=(pos,status)
+  num,qty=db.execute('select count(distinct name),count(*) from fragments').fetchone()
+  pending=sum(n not in known or known[n][1]=='bezig'for n in entries)
+  errors=sum(t=='fout'for _,t in known.values())
+  note=(f' Nog {pending} bestanden niet volledig verwerkt. Herhaal het indexeren.'if pending else '')+(f' Onleesbaar {errors}.'if errors else '')
+  intro=f'EmbeddingGemma 2 · {qty} geluidsfragmenten in {num} bestanden.'
+  if job['actie']=='index' or not qty:return intro+(' Plaats audio of video met geluid in Mediamap.'if not qty else '')+note
+  q=job['text'].strip().rstrip('.?!').strip()
+  if not q:raise ValueError('Geen zoekterm.')
+  v=encode(q);scores=[]
+  for n,t,y,b in db.execute('select name,start,end,vector from fragments'):
+   scores.append((float(v@np.frombuffer(b,dtype='<f2').astype('float32')),n,t,y))
+  result=[]
+  def tijd(t):
+   return '%02d:%04.1f'%(t//60,(t*10//1%600)/10)
+  for score,n,t,y in sorted(scores,reverse=True):
+   if any(x[0]==n and abs(t-x[1])<WIN for x in result):continue
+   result.append((n,t,y))
+   if len(result)==3:break
+  def clean(n):return re.sub(r'[^\w .()\\-]','_',n)[:175]
+  return 'EmbeddingGemma 2 · mogelijke overeenkomsten op geluid\n\n'+'\n'.join(str(i+1)+'. '+chr(96)+clean(n)+chr(96)+' · '+tijd(t)+'–'+tijd(y) for i,(n,t,y)in enumerate(result))+'\n\nControleer het tijdvak. Er kan ook geen goede overeenkomst zijn.'+note
+def serve():
+ with (Q/'geluid50.lock').open('a+b')as lock:
+  lock.seek(0)
+  try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+  except OSError:return
+  end=time.monotonic()+125
+  while time.monotonic()<end:
+   for req in sorted(Q.glob('geluid-*.vraag')):
+    if req.resolve()!=req or req.stat().st_size>6500 or time.time()-req.stat().st_mtime>435:
+     req.unlink(missing_ok=True);continue
+    try:
+     v=json.loads(req.read_text('utf8'));req.unlink()
+     if v.get('actie')not in ('index','zoek') or len(v['text'])>300:continue
+     answer={'text':main(v)}
+    except Exception as e:answer={'error':type(e).__name__}
+    tmp=req.with_suffix('.nieuw')
+    tmp.write_text(json.dumps(answer),'utf8')
+    tmp.replace(req.with_suffix('.antwoord'));end=time.monotonic()+125
+   time.sleep(.18)
+if __name__=='__main__':serve()

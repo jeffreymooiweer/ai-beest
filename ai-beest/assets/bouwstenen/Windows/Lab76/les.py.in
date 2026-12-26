@@ -1,0 +1,50 @@
+from lab import *
+import random,html
+def unraid():
+ return 'Storingsdienst  •  oefenserver',[
+ ['Array','Een bewakingsbericht meldt een afwijking. Controleer eerst de status en noteer welke schijf het betreft.','Open het statusoverzicht','Formatteer schijf 2','Verwijder de melding','Controleer de bron van de waarschuwing voor je iets verandert.'],
+ ['Melding','Het overzicht toont één gesimuleerde leesfout. Leg de diagnostiek vast voor je verdergaat.','Bewaar diagnostiek','Wis het logboek','Start een schrijftaak','Een opgeslagen logboek helpt later bij de diagnose.'],
+ ['Identificatie','Het proeflog noemt schijfnummer 2 en serienummer DEMO-018. Controleer de identificatie aan de hand van het serienummer.','Vergelijk het serienummer','Kies de eerste schijf','Vertrouw op de kabelkleur','Een fysiek slot en een logisch schijfnummer kunnen verschillen.'],
+ ['Controle','De schijf is gevonden. Controleer nu de recentste geteste reservekopie in het oefenoverzicht.','Controleer de back-up','Start een formatteeractie','Neem aan dat pariteit voldoende is','Pariteit vervangt een afzonderlijke reservekopie niet.'],
+ ['Overdracht','De proef is afgerond. Leg het serienummer, het tijdstip en de fout vast voor beoordeling.','Maak een incidentnotitie','Wis de waarschuwing','Verander de schijfindeling','Dit beëindigt de simulatie. Er is niets aan je server veranderd.']]
+def handleiding(f):
+ check(f.stat().st_size<=16000000,'Gebruik een leesbare handleiding tot 16 MB.')
+ if f.suffix.lower()=='.pdf':
+  import pypdf
+  r=pypdf.PdfReader(f);pages=[(p.extract_text() or '')[:9000] for p in r.pages[:20]]
+ else:pages=[f.read_text('utf-8-sig')]
+ lines=[]
+ for i,p in enumerate(pages):
+  for l in re.split(r'\n|(?<=[.!?])\s+(?=[A-Z0-9])',p):
+   l=re.sub(r'^\s*(?:(?:Stap )?\d+[.): -]+|[-•] )','',l,flags=re.I).strip()
+   if 16<=len(l)<=440:lines.append((i+1,l))
+ check(len(lines)>=3,'Te weinig leesbare zinnen. Gebruik een tekstbestand of een doorzoekbare PDF met minstens drie stappen.')
+ lines=lines[:65]
+ prompt='\n'.join(str(i)+' | '+l[1] for i,l in enumerate(lines))
+ schema=dict(type='object',properties={'titel':{'type':'string','maxLength':70},'stappen':dict(type='array',minItems=3,maxItems=7,items=dict(type='object',properties={'bron':{'type':'integer'},'actie':{'type':'string','maxLength':58},'uitleg':{'type':'string','maxLength':140}},required=['bron','actie','uitleg']))},required=['titel','stappen'])
+ r=qwen('You are a Dutch training author. Make a short interactive exercise grounded in numbered source sentences. Use Dutch. Pick 3 to 7 actual consecutive actions in document order. Include all consecutive steps if there are 7 or fewer. For each, return source line number in bron (zero based, before |), short action button label in actie using exact verb and object, and explanation in uitleg. No commands outside the source. Never invent numbers.',prompt,fmt=schema,limit=1150)
+ rows=[];used=set()
+ for x in sorted(r['stappen'],key=lambda x:x['bron']):
+  i=x['bron']
+  if i not in range(len(lines)) or i in used or not x['actie'].strip():continue
+  if any(k not in lines[i][1] for k in re.findall(r'\d+',x['actie'])):continue
+  used.add(i);rows.append([lines[i][0],lines[i][1],x['actie'],x['uitleg']])
+ if len(rows)<3 or len(set(a[2] for a in rows))<len(rows):
+  rows=[[p,z,z[:85],'Gebruik de oorspronkelijke volgorde van de tekst.'] for p,z in lines[:6]]
+ check(len(set(a[2]for a in rows))==len(rows),'De bron bevat teveel gelijke stappen.')
+ plan=[]
+ for j,(p,src,btn,why) in enumerate(rows):
+  bad=[other[2] for k,other in enumerate(rows) if k!=j]
+  plan.append(['Bronpagina '+str(p),src,btn,*random.Random(j).sample(bad,2),why])
+ return r['titel'],plan
+def start(v):
+ title,rows=unraid() if v['op']=='server' else handleiding(bron(v['src'],'.txt .md .pdf'))
+ data=[]
+ for i,row in enumerate(rows):
+  opts=row[2:5];random.SystemRandom().shuffle(opts)
+  data.append(dict(fase=row[0],bron=row[1],goed=row[2],keuze=opts,uitleg=row[5]))
+ js(W/'les.json',data)
+ obj=json.dumps(data,ensure_ascii=True).replace('<',r'\u003c').replace('>',r'\u003e').replace('&',r'\u0026')
+ pagina=(B/'trainer.html').read_text('utf8').replace('@@TITEL@@',html.escape(title)).replace('@@JSON@@',obj)
+ (W/'Start.html').write_text(pagina,'utf8')
+ return f'**Oefenomgeving** · {len(rows)} interactieve stappen. Pak de ZIP uit en open Start.html. Probeer de juiste volgorde, vraag een hint en bekijk na afloop de score. De oefening kan niets op de echte server veranderen. '+('Het is een fictieve storingsdienst.' if v['op']=='server' else 'Qwen 9B maakte de vragen. Controleer de bronzinnen bij belangrijke stappen. Maximaal de eerste 20 pagina’s en 65 bruikbare zinnen worden verwerkt.')

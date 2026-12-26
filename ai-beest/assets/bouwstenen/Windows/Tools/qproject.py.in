@@ -1,0 +1,101 @@
+"""Git werkmap, code-index en geïsoleerde browsercontrole. Geen push, merge of reset."""
+from pathlib import Path
+import os,json,re,subprocess,sys,hashlib,sqlite3
+HOME=Path(r'__WERK_WIN__')
+GIT=r'C:\Program Files\Git\cmd\git.exe'
+NODE=r'C:\Program Files\nodejs\node.exe'
+def quiterr(msg):raise SystemExit(msg)
+def run(*args,check=True):
+    try:
+        p=subprocess.run([GIT,'-c','core.hooksPath=NUL','-C',str(repo),*args],capture_output=True,encoding='utf8',errors='replace',timeout=50)
+    except subprocess.TimeoutExpired:quiterr('Git reageert niet.')
+    if check and p.returncode:quiterr('Git: '+p.stderr[-300:])
+    return p.stdout.strip()
+def folder(name):
+    p=HOME/name;p.mkdir(exist_ok=True)
+    if p.resolve()!=p:quiterr('Geen omgeleide werkmappen.')
+    return p
+if len(sys.argv)<3:quiterr('qproject.cmd index|zoek|tak|verschil|webtest|controle PROJECT [argumenten]')
+op=sys.argv[1]
+arg=Path(sys.argv[2])
+if str(arg).startswith(('\\\\','//')):quiterr('Geen netwerkpaden.')
+repo=(HOME/arg).resolve()
+if not repo.is_relative_to(HOME) or repo==HOME or not (repo/'.git').exists():quiterr('Gebruik een bestaande Git-map onder __WERK_ESC__.')
+if Path(run('rev-parse','--show-toplevel')).resolve()!=repo:quiterr('Geen Git-hoofdmap.')
+if op=='tak':
+    tag=sys.argv[3] if len(sys.argv)>3 else 'proef'
+    if not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_-]{0,40}',tag) or not re.fullmatch(r'[\w -]+',repo.name):quiterr('Korte taknaam zonder spaties.')
+    target=folder('Werkbomen')/(repo.name+'-'+tag)
+    if target.exists():quiterr('Deze werkboom bestaat al. Bekijk eerst de status. Geen overschrijving.')
+    if run('status','--porcelain'):quiterr('Origineel heeft ongecommitteerd werk. Stop, vraag welke basisversie wordt bedoeld.')
+    branch='qwen/'+repo.name.replace(' ','-')+'-'+tag
+    run('worktree','add','-b',branch,str(target),'HEAD')
+    print(json.dumps(dict(map=str(target),branch=branch,basis=run('rev-parse','--short','HEAD'))))
+elif op in ('index','zoek','kaart'):
+    key=hashlib.sha256(str(repo).lower().encode()).hexdigest()[:16]
+    db=folder('Indexen')/(key+'.db')
+    if db.is_symlink():quiterr('Geen omgeleide index.')
+    con=sqlite3.connect(db)
+    con.execute('CREATE VIRTUAL TABLE IF NOT EXISTS code USING fts5(pad,regel UNINDEXED,tekst)')
+    con.execute('CREATE TABLE IF NOT EXISTS hashes(pad TEXT PRIMARY KEY,hash TEXT)')
+    prev=dict(con.execute('SELECT pad,hash FROM hashes'))
+    paths=run('ls-files','-z','--cached','--others','--exclude-standard').split('\0')
+    updated=0;skips=0;total=0
+    with con:
+        for path in paths:
+            if not path:continue
+            f=repo/path
+            if re.search(r'(?i)secret|\.env|private|credential|\.min\.|password|token|key\.|node_modules|\.venv|vendor/|\.lock',path) or f.suffix.lower() not in ('.tsx','.ts','.js','.jsx','.mjs','.py','.cs','.cpp','.h','.go','.rs','.php','.java','.vue','.html','.css','.md','.sql','.json','.rb','.kt','.swift','.c','.svelte','.toml','.dart','.yml','.yaml'):continue
+            if not f.is_file() or f.is_symlink() or not f.resolve().is_relative_to(repo) or f.stat().st_size>500000:skips+=1;continue
+            total+=f.stat().st_size
+            if total>60000000:quiterr('Meer dan 60 MB broncode. Indexeer een kleiner project.')
+            buf=f.read_bytes();h=hashlib.sha256(buf).hexdigest()
+            if prev.pop(path,None)==h:continue
+            con.execute('DELETE FROM code WHERE pad=?',(path,))
+            con.execute('INSERT OR REPLACE INTO hashes VALUES(?,?)',(path,h))
+            rows=[(path,i,line.strip()[:360]) for i,line in enumerate(buf.decode('utf-8-sig','replace').splitlines(),1) if line.strip() and not re.search(r'(?i)(?:api.?key|password|secret|token|authorization|BEGIN .+ KEY)',line)]
+            con.executemany('INSERT INTO code VALUES(?,?,?)',rows)
+            updated+=1
+        for path in prev:
+            con.execute('DELETE FROM code WHERE pad=?',(path,))
+            con.execute('DELETE FROM hashes WHERE pad=?',(path,))
+    print('Bestanden',con.execute('SELECT COUNT(*) FROM hashes').fetchone()[0],'bijgewerkt',updated,'overgeslagen',skips)
+    if op=='kaart':
+        ex=re.compile(r'^(?:export |async |public |private |static |default |abstract )*(?:class |interface |def |fn |struct |enum |function |type |import |from |using |#include |package )|(?:require\(|\b(?:const|let|var)\s+\S+\s*=\s*(?:async )?\()',re.I)
+        emitted=0
+        for pad,n,line in con.execute('SELECT pad,regel,tekst FROM code ORDER BY pad,regel'):
+            if ex.search(line):
+                print(f'{pad}:{n} {line[:128]}')
+                emitted+=1
+                if emitted==55:
+                    print('Maximaal 55 regels, gebruik zoek voor meer.');break
+    if op=='zoek':
+        parts=re.findall(r'\w{2,}', ' '.join(sys.argv[3:]))[:6]
+        if not parts:quiterr('Geef zoekwoorden mee.')
+        for name,no,line in con.execute('SELECT pad,regel,tekst FROM code WHERE code MATCH ? ORDER BY rank LIMIT 12',(' OR '.join('"'+w+'"*' for w in parts),)):
+            print(f'{name}:{no} {line[:195]}')
+    con.close()
+elif op=='verschil':
+    print(run('status','--short'));print(run('diff','--stat'));print(run('diff','--no-ext-diff','--no-textconv','HEAD')[:3500]);run('diff','--check')
+elif op=='herstelkopie':
+    if not repo.is_relative_to(HOME/'Werkbomen') or not run('branch','--show-current').startswith('qwen/'):quiterr('Alleen een eigen werkboom.')
+    import uuid, shutil
+    if len(sys.argv)!=4 or not re.fullmatch(r'[\w.\- /]+',sys.argv[3]):quiterr('Eén relatief bestand nodig.')
+    f=(repo/sys.argv[3]).resolve()
+    if not f.is_file() or not f.is_relative_to(repo) or '.git' in f.parts or f.stat().st_size>500000:quiterr('Geen bronbestand in de opgegeven werkboom.')
+    rel=f.relative_to(repo).as_posix()
+    if run('ls-files','--',rel)!=rel or run('diff','--cached','--name-only','--',rel):quiterr('Alleen een gevolgd, niet klaargezet bestand.')
+    if not run('diff','--name-only','--',rel):quiterr('Geen verschil, niets gewijzigd.')
+    tmp=folder('Terugzetten')/(uuid.uuid4().hex+'-'+f.name)
+    with f.open('rb') as src,tmp.open('xb') as dst:shutil.copyfileobj(src,dst)
+    if f.read_bytes()!=tmp.read_bytes():quiterr('Ondertussen gewijzigd. Niet hersteld.')
+    run('restore','--source=HEAD','--worktree','--',rel)
+    print('Teruggezet naar HEAD. Gewijzigde versie bewaard in',tmp)
+elif op=='controle':
+    print(run('status','--short'));run('diff','--check')
+    print('Controle geslaagd, geen wijzigingen toegepast.')
+elif op=='webtest':
+    if not (repo/'index.html').is_file():quiterr('Geen statische index.html in projectmap.')
+    args=[NODE,str(Path(__file__).parent/'Browser'/'projecttest.mjs'),str(repo),*sys.argv[3:]]
+    sys.exit(subprocess.run(args,timeout=60).returncode)
+else:quiterr('Beschikbaar: index zoek tak verschil webtest controle')

@@ -1,0 +1,114 @@
+from pathlib import Path
+import sys,os,time,json,base64,zlib,subprocess,re,hashlib,uuid,io,contextlib
+APP=Path(__file__).resolve().parent
+sys.path.insert(0,str(APP))
+ROOT=Path(r'__WERK_WIN__')
+OUT=ROOT/'Uitvoer'/'Specialisten'
+MODELS=APP/'modellen'
+def check(b,reason):
+ if not b:raise ValueError(reason)
+def path_for(name):
+ check(re.fullmatch(r'[\w -][\w .-]{0,100}\.(?:png|jpe?g|webp)',name,re.I) and '..' not in name,'Geef een afbeeldingsnaam zonder pad.')
+ files=[]
+ for p in (ROOT,ROOT/'Grafieken',ROOT/'Atelier',OUT):
+  f=p/name
+  if f.resolve().parent==p and f.is_file() and f.stat().st_size<=24000000:files.append(f)
+ check(len(files)==1,'Gebruik één unieke bestandsnaam uit Atelier, Grafieken of Uitvoer/Specialisten.')
+ return files[0]
+def output(kind,ext='png'):
+ check(OUT.resolve()==OUT,'Ongeldige uitvoermap.')
+ OUT.mkdir(exist_ok=True,parents=True)
+ return OUT/(kind+'-'+uuid.uuid4().hex[:16]+'.'+ext)
+def run(args,wait=125,env=None,cwd=APP):
+ proc=subprocess.run([str(x) for x in args],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=wait,creationflags=subprocess.CREATE_NO_WINDOW,cwd=cwd,env={**os.environ,'HF_HUB_OFFLINE':'1','TOKENIZERS_PARALLELISM':'false',**(env or {})})
+ if proc.returncode:
+  if os.environ.get('QWEN_TESTLOG'):print(proc.stdout.decode('utf8','replace')[-1300:],file=sys.stderr)
+  raise ValueError(f'{Path(str(args[0])).name} gestopt met code {proc.returncode}.')
+ return proc.stdout.decode('utf8','replace')
+def fileinfo(f,desc):
+ import wave
+ check(f.is_file() and f.stat().st_size>100,'Geen controleerbaar resultaat.')
+ if f.suffix=='.wav':
+  with wave.open(str(f),'rb')as a:
+   sec=a.getnframes()/a.getframerate()
+   check(sec>.2,'Geluidsbestand te kort.')
+   desc+=f' · {sec:.1f} s audio'
+ else:
+  from PIL import Image
+  with Image.open(f)as a:
+   desc+=f' · {a.width} × {a.height} px'
+   a.verify()
+ return dict(file=f.name,text=desc,sha=hashlib.sha256(f.read_bytes()).hexdigest())
+def speak(v):
+ prompt=v['text'].strip()
+ check(1<len(prompt)<=850 and not prompt.startswith('-'),'Gebruik 2 tot 850 tekens.')
+ f=output('Pocket','wav')
+ mode='dutch_24l' if v.get('large') else 'dutch'
+ run([next((APP/'Pocket').glob('*/pocket-tts.exe')),'generate','--language',mode,'--text',prompt,'--output-path',f],wait=115,cwd=OUT)
+ return fileinfo(f, 'Pocket TTS · Nederlands '+('24L' if v.get('large') else '6L'))
+def dispatch(v):
+ if v['job']=='lab76':
+  from lab76 import start76
+  return start76(v)
+ if v['job']=='bouw68':
+  from werk68 import start
+  return start(v)
+ if v['job'] in ('studio60','spoorstatus'):
+  from studio60 import start60
+  return start60(v)
+ if v['job'] in ('beeld49', 'geluid50'):
+  from uitbreiding52 import extra52
+  return extra52(v)
+ if v['job'] in ('nitro', 'tint', 'vind', 'fragment'):
+  from uitbreiding import extra
+  return extra(v)
+ if v['job']=='spraak':return speak(v)
+ import taken
+ return taken.process(v)
+def ticket(v):
+ tasks=APP/'wachtrij'
+ check(tasks.resolve()==tasks,'Ongeldige werkmap.')
+ tasks.mkdir(exist_ok=True)
+ if v['job']=='poll':
+  id=v.get('ticket','')
+  check(re.fullmatch('[a-f0-9]{32}',id),'Ontbrekende taakcode.')
+  f=tasks/(id+'.json')
+  if not f.exists():return {'ticket':id}
+  x=json.loads(f.read_text('utf8'))
+  f.unlink()
+  check(x['ok'],x.get('reden','Taak niet voltooid.'))
+  return x['resultaat']
+ if v['job'] in ('upscale','ideogram','zoek','index','combi')+('nitro', 'tint', 'vind', 'fragment')+('beeld49', 'geluid50')+('studio60','bouw68','lab76') and not v.get('worker'):
+  t=uuid.uuid4().hex
+  d=base64.urlsafe_b64encode(json.dumps({**v,'worker':t},ensure_ascii=False).encode()).decode()
+  worker=subprocess.Popen([sys.executable,'-I',str(APP/'cli.py'),d],cwd=APP,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True,creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP)
+  # Het voltooide antwoord is atomair geplaatst. Geef het direct aan Tether.
+  if v.get('nr') in (61,62,69,77,81):
+   try:worker.wait(timeout=.74)
+   except subprocess.TimeoutExpired:pass
+   else:
+    if (tasks/(t+'.json')).is_file():return ticket({'job':'poll','ticket':t})
+  return {'ticket':t}
+ return dispatch(v)
+def main():
+ t=time.perf_counter()
+ try:
+  with contextlib.redirect_stdout(io.StringIO()):
+   data=json.loads(base64.urlsafe_b64decode(sys.argv[1]))
+   z=ticket(data)
+  res={'ok':True,'resultaat':{**z,'sec':round(time.perf_counter()-t,2)}}
+ except Exception as e:
+  if os.environ.get('QWEN_TESTLOG'):
+   import traceback;traceback.print_exc()
+  res=dict(ok=False,reden=(str(e)[:250] if isinstance(e,ValueError) else type(e).__name__))
+ if 'data' in locals() and re.fullmatch('[a-f0-9]{32}',data.get('worker','')):
+  fn=APP/'wachtrij'/(data['worker']+'.json')
+  pending=fn.with_suffix('.tmp')
+  pending.write_text(json.dumps(res,ensure_ascii=False),encoding='utf8')
+  pending.replace(fn)
+  return
+ out=base64.urlsafe_b64encode(zlib.compress(json.dumps(res,ensure_ascii=False).encode(),6)).decode()
+ print('QWENR24START')
+ for i in range(0,len(out),64):print(out[i:i+64])
+ print('QWENR24EIND')
+if __name__=='__main__':main()

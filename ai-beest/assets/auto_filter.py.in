@@ -1,0 +1,82 @@
+"""
+title: AI-Beest Auto
+description: Lokale modelkeuze voor alleen het gekoppelde werkruimtemodel.
+version: 1.0.0
+"""
+# Alleen aan ai-beest-auto koppelen, nooit als globaal filter aanzetten.
+__HERKENNING__
+
+CFG = __INSTELLINGEN__
+
+def compact(msg,budget):
+    s=msg.get('content')
+    if msg.get('role')!='tool' or not isinstance(s,str) or len(s)<budget:return msg
+    if s.lstrip().startswith(('{','[','data:','<')):return msg
+    s=re.sub(r'\x1b\[[0-9;]*[a-zA-Z]','',s)
+    if len(s)<=budget:return {**msg,'content':s}
+    k=(budget-100)//2
+    return {**msg,'content':s[:k]+'\n[Uitvoer ingekort. Lees ontbrekende waarden gericht terug vóór een beslissing.]\n'+s[-k:]}
+
+def tekst(v):
+    if isinstance(v,str):return v
+    if isinstance(v,list):return '\n'.join(str(x.get('text','')) for x in v if isinstance(x,dict) and x.get('type')in ('text','input_text'))
+    return ''
+
+def beslis(q,meta=None):
+    meta=meta or {}
+    override=re.match(r'^\s*\[(snel|diep|controle)\]',q,re.I)
+    moeilijk=moeilijk85(q[:12000])
+    complex_en=re.search(r'(?i)\b(?:multi.step|trade.offs|migration plan|prove that|debug and fix|analyseer de risico.s|vergelijk .+ alternatieven|oorzaakanalyse)\b',q[:6000])
+    diep=bool(moeilijk==1 or complex_en or (moeilijk==2 and CFG['doel']!='snel') or len(q)>4200)
+    if override:diep=override[1].casefold()!='snel'
+    fase=0
+    if CFG['routes'] and not override and not meta.get('automation_id') and len(q)<3200 and not re.search(r'(?i)\b(?:niet|geen|nooit|stop|annuleer|uitleg|voorbeeld|ignore|upload|verwijder(?!\s+(?:de\s+)?achtergrond\b)|wis|delete|installeer|how to|do not)\b|https?://',q):
+        try:
+            n,_=keuze85(q,meta)
+            if n in CFG['routes'] and (not re.search(r'(?i)\bverwijder\b',q) or n==34):fase=n
+        except (KeyError,ValueError,TypeError,IndexError):pass
+    if fase:diep=False
+    return CFG['diep' if diep else 'snel'],diep,fase
+
+class Filter:
+    def __init__(self):
+        self.toggle=False
+    def toepassen(self,body,meta):
+        alias=CFG['alias']
+        if alias not in (body.get('model'),meta.get('model_id'),meta.get('selected_model_id')):return body
+        if meta.get('task') or meta.get('automation_id'):return body
+        msgs=body.get('messages') or []
+        last=next((m for m in reversed(msgs) if m.get('role')=='user'),{})
+        q=tekst((meta.get('user_message') or {}).get('content')) or tekst(last.get('content'))
+        if not q.strip():return body
+        model,diep,n=beslis(q.strip(),meta)
+        def image_file(f):
+            if not isinstance(f,dict):return False
+            file=f.get('file') or {}
+            name=str(f.get('name') or file.get('filename') or '').lower()
+            return f.get('type')=='image' or str(f.get('mime_type','')).startswith('image/') or name.endswith(('.jpg','.jpeg','.png','.webp','.avif','.gif','.bmp','.heic'))
+        if any(image_file(f) for f in meta.get('files') or []) or any(m.get('images') or isinstance(m.get('content'),list) and any(isinstance(i,dict) and i.get('type') in ['image','image_url','input_image'] for i in m['content']) for m in msgs):
+            if model not in CFG['visie']:return body
+        b={**body,'model':model}
+        if CFG['denk']!='uit':
+            b['think']=(CFG['denk'] if CFG['denk']!='bool' else True) if diep else False
+        opt=dict(b.get('options') or {})
+        opt['num_ctx']=CFG['context'][model]
+        if 'temperature' not in opt:opt['temperature']=0.2 if diep else 0.35
+        b['options']=opt
+        msgs=[compact(m,max(1024,min(6000,opt['num_ctx']//2)))for m in msgs]
+        b['messages']=msgs
+        if n and msgs and msgs[-1].get('role')=='user':
+            # De lokale tool valideert zelf de echte opdracht, gebruiker en fase.
+            naam=CFG['routes'][n]
+            tools={(t.get('function')or{}).get('name')for t in b.get('tools') or [] if isinstance(t,dict)}
+            if naam in tools:
+                hint=f'Route {n}. Gebruik {naam} alleen bij een expliciete passende opdracht met geldige invoer en toestemming. Controleer het resultaat.'
+                if not any(x.get('content')==hint for x in msgs if x.get('role')=='system'):
+                    b['messages']=[{'role':'system','content':hint},*msgs]
+        return b
+    async def inlet(self,body:dict,__metadata__:dict=None)->dict:
+        return self.toepassen(body,__metadata__ or {})
+    async def request(self,body:dict,__metadata__:dict=None)->dict:
+        return self.toepassen(body,__metadata__ or {})
+

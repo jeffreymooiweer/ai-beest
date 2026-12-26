@@ -1,0 +1,56 @@
+from lab import *
+def start(v):
+ db=D/'voorbeelden';db.mkdir(exist_ok=True);check(db.resolve()==db,'Onbekende werkmap.')
+ if v['op']=='leer':
+  f=bron(v['src'],VEXT)
+  frames=list(sample(f,12,900))
+  check(len(frames)>1,'Voeg een schermfilm met meerdere stappen toe.')
+  frames=[x for i,x in enumerate(frames) if i==0 or np.abs(np.asarray(x[1].resize((128,80)),dtype=float)-np.asarray(frames[i-1][1].resize((128,80)),dtype=float)).mean()>.65 or i==len(frames)-1]
+  if len(frames)>6:frames=[frames[i] for i in np.linspace(0,len(frames)-1,6,dtype=int)]
+  schema=dict(type='object',properties={'type':dict(type='string',enum=['document','beeld','anders']),'datum':dict(type='boolean'),'nummer':dict(type='boolean'),'volgorde':dict(type='string',enum=['datum-nummer','nummer-datum']),'grijs':dict(type='boolean'),'breedte':dict(type='integer'),'stappen':dict(type='array',minItems=2,maxItems=6,items=dict(type='string',maxLength=130))},required=['type','datum','nummer','volgorde','grijs','breedte','stappen'])
+  r=qwen('You inspect chronological screenshots. Identify a demonstrated operation only from visible changes. Return JSON {"stappen":["..."],"type":"document|beeld|anders","datum":false,"nummer":false,"volgorde":"datum-nummer|nummer-datum","grijs":false,"breedte":0}. Describe visible steps in Dutch without private details. document only when saving a file by invoice date and invoice number. Set datum and nummer true if both are in resulting filename. beeld only for grayscale or resizing to specific pixel width. Otherwise anders. Never guess missing details.','Beschrijf de werkwijze. Laat zien welke onderdelen van de invoer in de uitvoer komen.',[p for _,p in frames],fmt=schema,limit=500)
+  k=r.get('type','anders');ops=[]
+  if k=='document' and r.get('datum') is True and r.get('nummer') is True and r.get('volgorde') in ('datum-nummer','nummer-datum'):ops=[r['volgorde']]
+  if k=='beeld':
+   if r.get('grijs') is True:ops.append('grijs')
+   if str(r.get('breedte')).isdigit() and 96<=int(r['breedte'])<=3840:ops.append(str(r['breedte']))
+  stappen=[str(x)[:220] for x in r.get('stappen',[])[:10] if isinstance(x,str)]
+  check(stappen,'Het voorbeeld gaf geen bruikbare stappen.')
+  info=dict(id=ID,type=k,acties=ops,stappen=stappen,tijden=[t for t,_ in frames],bron_sha256=sha(f))
+  js(W/'werkwijze.json',info);js(db/(ID+'.json'),info)
+  (W/'werkwijze.txt').write_text('\n'.join(f'{i+1}. {a}' for i,a in enumerate(stappen)),'utf8')
+  return '**Voorgedaan** · '+str(len(frames))+' beelden onderzocht met Qwen 9B.\n\n'+'\n'.join(str(i+1)+'. '+re.sub(r'[<>\[\]#*]','',s) for i,s in enumerate(stappen[:5]))+'\n\n'+('Proef op een kopie mogelijk voor '+', '.join(ops)+'. Typ “Pas werkwijze '+ID+' toe op '+('Factuur.pdf' if k=='document' else 'Proef.png')+'”.' if ops else 'Alleen een stappenplan. Er is geen uitvoerbare, gecontroleerde bewerking herkend.')
+ code=v['code'];check(re.fullmatch('[a-f0-9]{16}',code),'Ongeldige werkcode.')
+ path=db/(code+'.json')
+ check(okfile(path,db),'Geen bewaarde werkwijze gevonden.')
+ info=json.loads(path.read_text('utf8'));ops=info['acties']
+ check(bool(ops),'Deze demonstratie is alleen als stappenplan bewaard.')
+ if info['type']=='document' and ops[0] in ('datum-nummer','nummer-datum'):
+  from datetime import date
+  f=bron(v['src'],'.txt .pdf')
+  check(f.stat().st_size<16000000,'Kies een tekstfactuur tot 16 MB.')
+  if f.suffix.lower()=='.pdf':
+   import pypdf
+   txt='\n'.join((p.extract_text()or'')[:5000] for p in pypdf.PdfReader(f).pages[:3])
+  else:txt=f.read_text('utf-8-sig')
+  dates=set(re.findall(r'(?im)^\s*(?:factuurdatum|datum|invoice date)\s*:?\s*(\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4})\b',txt))
+  nums=set(re.findall(r'(?im)^\s*(?:factuurnummer|factuur(?:nr\.?|nummer)|invoice number)\s*:?\s*([a-z0-9][a-z0-9_-]{1,39})\s*$',txt))
+  check(len(dates)==len(nums)==1,'Een unieke factuurdatum en een uniek factuurnummer zijn nodig. Geen kopie gemaakt.')
+  a,b,c=re.split('[-/.]',dates.pop())
+  if len(c)==4:a,c=c,a
+  check(len(a)==4,'Gebruik een viercijferig jaar.')
+  parts=[date(int(a),int(b),int(c)).isoformat(),nums.pop()]
+  if ops[0]=='nummer-datum':parts.reverse()
+  dest=W/('_'.join(parts)+f.suffix.lower());shutil.copyfile(f,dest)
+  check(sha(f)==sha(dest),'Bron en kopie verschillen.')
+ elif info['type']=='beeld':
+  f=bron(v['src'],IEXT);im=Image.open(f);check(im.width*im.height<32000000,'Afbeelding te groot.')
+  for op in ops:
+   if op=='grijs':im=im.convert('L')
+   elif op.isdigit() and 96<=int(op)<=3840:im=im.resize((int(op),max(1,round(im.height*int(op)/im.width))),Image.Resampling.LANCZOS)
+   else:raise ValueError('Onbekende bewerking.')
+  dest=W/'voorbeeld.png';im.save(dest);Image.open(dest).verify()
+ else:raise ValueError('Onbekende bewerking.')
+ js(W/'proef.json',dict(werkwijze=code,bron=sha(f),uitvoer=sha(dest),acties=ops))
+ return 'Werkwijze '+code+' toegepast op een kopie. Gecontroleerd resultaat '+chr(96)+dest.name+chr(96)+'. De bron is behouden.'
+

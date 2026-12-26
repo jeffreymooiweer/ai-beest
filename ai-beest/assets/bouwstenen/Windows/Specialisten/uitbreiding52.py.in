@@ -1,0 +1,30 @@
+from cli import *
+B=APP.parent/'Proef52'
+def edit(v):
+ from taken import picture,render,Image,SD
+ prompt=v['text'].strip()
+ check(2<=len(prompt)<=1200 and not re.search(r'(?i)[\x00]|<\s*(lora|lyco|embedding)\s*:',prompt),'Gebruik een gewone bewerkingsopdracht.')
+ im=picture(v)
+ check(min(im.size)>=96 and max(im.size)<=min(im.size)*4,'Kies een foto met een korte zijde van minstens 96 pixels en maximaal 4 op 1.')
+ rgb=Image.new('RGB',im.size,'white')
+ rgb.paste(im,mask=im.getchannel('A'))
+ rgb.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+ w,h=[max(256,round(t*1024/max(rgb.size)/32)*32)for t in rgb.size]
+ f=output('QwenEdit')
+ weights=APP.parent/'weights'
+ with render()as temp:
+  rgb.save(temp/'referentie.png')
+  (temp/'opdracht.txt').write_text(prompt,encoding='utf8')
+  args=[SD,'--diffusion-model',weights/'Qwen-Image-2.1-Turbo-AD-Q5_K.gguf','--llm',weights/'Qwen3VL-8B-Instruct-Q4_K_M.gguf','--llm_vision',B/'modellen/qwen/mmproj-Qwen3VL-8B-Instruct-F16.gguf','--vae',weights/'qwen_image_2.1_vae_bf16.safetensors','--prompt-file','opdracht.txt','-r','referentie.png','--sigmas','qwen-image-2.1-turbo','--steps','8','--sampling-method','euler','--cfg-scale','1.0','--attn-type','off','--conv-direct','off','--disable-image-metadata','--vae-tiling','--vae-tile-size','512x512','-W',w,'-H',h,'-s',int.from_bytes(os.urandom(3),'big'),'-o','bewerkt.png']
+  log=run(args,wait=320,cwd=temp)
+  check('AMD Radeon RX 7800 XT' in log,'Radeon niet herkend.')
+  with Image.open(temp/'bewerkt.png')as res:
+   check(res.size==(w,h) and max(b-a for a,b in res.getextrema()[:3])>10,'Onverwacht formaat of vlak beeld.')
+   res.convert('RGB').save(f)
+ return fileinfo(f,'Qwen Image 2.1 Turbo · bewerkte kopie · Radeon')
+def extra52(v):
+ if v['job']=='beeld49':return edit(v)
+ if v['job']=='geluid50':
+  from geluid50 import vraag
+  return vraag(v)
+ raise ValueError('Onbekende specialist.')

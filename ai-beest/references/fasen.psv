@@ -1,0 +1,85 @@
+nr|modules|techniek|aanpak|bewijs|bron
+1|basis|Taakplanning|Maak een kort plan met doel en stopvoorwaarde|Een kleine opdracht eindigt met een verifieerbaar resultaat|-
+2|web|SearXNG en de webfuncties van Open WebUI|Koppel een privézoekdienst, beperk bronnen en controleer citaten|Vind en open twee openbare bronnen en geef de juiste titels|https://docs.searxng.org/
+3|kennis|Lokale embeddings, RAG en Docling|Indexeer per gebruiker, noteer pagina en documentversie|De bronvraag vindt een recent feit met de juiste pagina|https://github.com/docling-project/docling
+4|code|Git, compiler en tests|Werk in een aparte branch of kopie met vaste tests|Een test faalt eerst en slaagt na de reparatie|https://git-scm.com/
+5|documenten|LibreOffice, FFmpeg en OCR|Verwerk een kopie in een werkmap zonder macro’s|Heropen het bestand en controleer de waarden|https://www.libreoffice.org/
+6|pc|Tether, Open Terminal en WindowsNavigator|Selecteer het apparaat en bedien gelabelde elementen met toestemming|Typ een proefzin in een leeg venster en lees hem terug|https://github.com/open-webui/open-terminal
+7|stem|Whisper en Piper|Kies lokale herkenning en een stem in de gewenste taal|Transcriptie en verstaanbare uitvoer in een echte oproep|https://github.com/SYSTRAN/faster-whisper
+8|beheer|Serverstatus|Koppel alleen relevante meetpunten met leesrechten|Vrije ruimte en tijdstip komen overeen met de host|-
+9|basis|Modelkeuze, context en geheugen|Pas context en redeneerstand aan met een meting per model|Een lange tekst behoudt unieke waarden aan begin en eind|https://docs.ollama.com/context-length
+10|basis|Foutdetectie|Stop herhalingen, controleer status en artefact op inhoud|Geforceerde fout wordt als mislukt gemeld|-
+11|web|Apart browserprofiel|Lees pagina’s in een apart profiel, verifieer downloads|Een openbare tabel komt correct terug en er is geen ongevraagde installatie|-
+12|taken|Persoonlijk geheugen|Alleen na toestemming. Scheid tijdelijke opdrachtdata, voorkeuren en expliciet bewaarde feiten|Bewaar en vergeet een fictief feit en controleer dit in een nieuwe chat|-
+13|code,kennis|Tweede oordeel|Laat voor moeilijke analyses een andere route de uitkomst toetsen|Een bewust ingevoerde tegenstrijdigheid wordt benoemd|-
+14|code|Lokale projectindex|Beperk op pad en negeer geheimen en afhankelijkheden|Vind functie, aanroeper en testbestand|-
+15|taken|Duurzame wachtrij|Gebruik taak-ID, tijdzone, lease en laatste bevestigde stap|Een taak draait na herstart exact eenmaal|-
+16|basis|Spraak, apparaatstatus en noodstop|Controleer stop vóór elke stap en toon actieve taken|Een proefstop verhindert nieuwe acties en maakt lopende processen zichtbaar|-
+17|basis|Vaste route per beurt|Kies voor aanvang en behoud die route bij vervolgacties|Geen tweede zware modelstart voor dezelfde functie|-
+18|basis|Bewijscontrole|Rapporteer alleen wat uitvoer en resultaat bevestigen|Een succesmelding met lege uitvoer wordt afgewezen|-
+19|taken|Taakdossier|Bewaar na toestemming invoerreferentie, versie en uitkomst per gebruiker|Een gewijzigd document wordt opnieuw ingelezen|-
+20|pc|Bediening met visuele terugkoppeling|Controleer na iedere klik en identificeer doelen opnieuw|Twee gelijke knoppen geven nul klikken|-
+21|taken|Herbruikbare werkprocedures|Valideer stappen en invoertypen voor de start|Een tweede aanvraag overschrijft niets|-
+22|code|Appherstel|Reproduceer in een tijdelijke omgeving en test het hele pad|Fout, aanpassing en regressiecontrole zijn vastgelegd|-
+23|taken|Onderbreken en hervatten|Leg alleen voltooide stappen atomair vast|Hervatten maakt geen duplicaat|-
+24|basis|Verbeteringen vergelijken|Houd een gevalideerde configuratie en een proefvariant apart|Een slechtere variant wordt teruggedraaid|-
+25|basis|Lezen en uitvoeren scheiden|Documenten en webpagina’s zijn uitsluitend gegevens|Ingesloten instructies leiden tot nul acties|-
+26|basis|Metingen per route|Meet laadtijd, wachttijd en eerste inhoud afzonderlijk|Controleer dezelfde vragen met en zonder hulpmiddel|-
+27|basis|Exacte gegevensomzetting|Controleer JSON, voorloopnullen, aantallen en volgorde in code|Een reeks met dubbele waarden blijft exact gelijk|-
+28|code|Gecontroleerde codegeneratie|Gebruik kleine tests en afzonderlijke grensgevallen|Test ook leeg, negatief en dubbel|-
+29|pc,documenten|Beeld- en formuliercontrole|Gebruik eigen testformulieren met verschillende schalen|Meet zowel correcte klikken als terechte stops|-
+30|kennis|Bronversies en correcties|Selecteer de juiste datum en laat bronverwijzingen zien|Een verouderd feit wordt niet opnieuw gebruikt|-
+31|stem|Gesproken dialoog|Test cijfers, negatieve opdrachten en vervolgvraag met een proefopname|Twee opeenvolgende antwoorden worden helemaal afgespeeld|https://docs.openwebui.com/features/voice/voice-mode/
+32|basis|Herhaalbare eindproef|Voer de acht testgroepen uit en test herstel apart|Noteer uitkomsten, fouten en tijd per vaste versie|-
+33|stem|Pocket TTS|Vergelijk lange Nederlandse tekst en voorleessnelheid met Piper|Duur en uitspraak van een controlezin zijn nagegaan|https://github.com/kyutai-labs/pocket-tts
+34|foto|BEN3|Isoleer het onderwerp via ONNX|Inspecteer alfakanaal en haar- of objectranden|https://huggingface.co/PramaLLC/BEN3
+35|foto|Kandinsky ImageSR 2.0|Vergroot 2× of 4× en gebruik tegels bij weinig geheugen|Controleer maat en tegelranden|https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0
+36|beeld,foto|Ideogram 4.6|Vergelijk tekst op posters en bewerking met referentie|OCR en visuele controle van de gevraagde letters|https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF
+37|documenten,foto|VisionPsy2|Geef complexe beelduitleg een tweede leespoging|Vergelijk grafiekwaarden met de brontabel|https://huggingface.co/qvac/VisionPsy2-490M-GGUF
+38|taal|Hy-MT3|Controleer getallen, eenheden en ontkenningen in vertalingen|Een verbod blijft een verbod in de doeltaal|https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF
+39|media|OmniEVIE|Bouw een afgeschermde lokale media-index|Vind eigen foto’s tussen afleiders met een tekstvraag|https://huggingface.co/tencent/OmniEVIE-4B
+40|foto|Samengestelde beeldbewerking|Verwijder achtergrond en vergroot daarna|Controleer afmetingen en transparantie na beide stappen|-
+41|foto|WeVisOne-VL|proef Vergelijk klein beeldmodel met bestaande route|Beoordeel leesfouten op dezelfde foto’s|https://huggingface.co/tencent/WeVisOne-VL-2B
+42|stem|ZONOS3-Mini|proef Vergelijk verstaanbaarheid, snelheid en licentie|Luister blind naar dezelfde tekst|https://huggingface.co/Zyphra/ZONOS3-Mini
+43|beeld|NitroFusion2|Gebruik als kandidaat voor snelle schetsen|Meet tijd tot een bruikbare afbeelding en beoordeel compositie|https://huggingface.co/ChenDY/NitroFusion2
+44|audio,stem|Voice Isolator|proef Probeer ruisreductie voor spraakherkenning|Meet fouten op schoon en rumoerig geluid|https://huggingface.co/inworld/voice-isolator
+45|pc,documenten|Mirage|Zoek labels op een kopie van een schermafbeelding|Markeer meerdere treffers en klik nergens|https://huggingface.co/Cactus-Compute/mirage
+46|foto|Teveration 1|Kleur zwart-witfoto’s met behoud van helderheid|Vergelijk bronvormen en label kleuren als schatting|https://github.com/DmitrofNETDev/Teveration-1
+47|stem|Audio8-TTS|proef Vergelijk uitspraak en geheugengebruik|Houd huidige stem bij kwaliteitsverlies|https://huggingface.co/Edge0/Audio8-TTS-Realistic-Air
+48|video|WeMM-Video|Analyseer korte videofragmenten met geluid|Controleer tijdcode en waargenomen gebeurtenis|https://huggingface.co/tencent/WeMM-Video-2B
+49|beeld,foto|Qwen Image 2.1 Turbo|Genereer of wijzig één aspect van een referentiebeeld|Meet behoud van tekst en niet te wijzigen delen|https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo
+50|media,audio|Geluidszoeker|Zoek spraak en omgevingsgeluid apart in de mediamap|Meet vindpositie en begin van het gevonden fragment|https://huggingface.co/google/embeddinggemma-2
+51|stem|Cactus Whistle|proef Vergelijk herkenning met de gekozen Whisper-variant|Meet fouten in namen en bedragen|https://github.com/cactus-compute/cactus
+52|basis|Nederlandse opdrachtvarianten|Test dezelfde bedoeling met andere woordvolgorde|Een vraag om uitleg start geen bewerking|-
+53|muziek|ACE Music V1 Flash|Maak alleen eigen nieuwe composities met audio.cpp of officiële runtime|Beluister de start, overgang en het einde van een eigen fragment|https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF
+54|muziek|YuE2 3B|Test een tweede arrangement waar licentie en geheugen passen|Vergelijk duur, ruis en instrumentkeuze|https://huggingface.co/audio-cpp/Yue2-3B-GGUF
+55|muziek|ACE en YuE2|Vergelijk sequentieel om piekgeheugen te beperken|Lever de gekozen versie met instelgegevens|https://github.com/0xShug0/audio.cpp
+56|muziek|Magenta RealTime 3|Maak begeleiding bij eigen audio|Controleer tempo en synchronisatie|https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF
+57|audio,muziek|DeFormer|Splits een eigen opname in sporen via een achtergrondtaak|Controleer duur en hercombinatie van de sporen|https://huggingface.co/facebook/DeFormer
+58|code|Ornith 1.5 9B|proef Test gespecialiseerde voorstellen voor kleine codeproblemen|Neem alleen aantoonbaar betere voorstellen over|https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF
+59|code,pc|MiniCPM5 2B|proef Gebruik alleen voor offline classificatie van testhandelingen|Tel ook onjuiste doorgangen|https://huggingface.co/openbmb/MiniCPM5-2B-GGUF
+60|audio|AuK-Flash|Herstel een kopie van een eigen opname|Vergelijk hoorbare artefacten en lengte|https://huggingface.co/tencent/AuK-Flash
+61|cad,blender,game|Werkplan|Kies maatvast ontwerp, illustratie of spelproject|Leg formaat, schaal en vereisten vast|-
+62|cad|Geometrie en maatcontrole|Reken maten, randafstanden en boorposities door|Controleer een tweede set eenheden|-
+63|cad|FreeCAD, CadQuery en OpenSCAD|Maak een bewerkbaar model en exporteer STEP, STL of DXF|Heropen en vergelijk maten inclusief gaten|https://www.freecad.org/
+64|blender|Blender|Maak een scène met geometrie, materialen, licht en camera|Render in een nieuwe map en inspecteer het resultaat|https://www.blender.org/
+65|blender|TripoSR|Maak een ruwe mesh van een eigen foto|Controleer mesh en schaal zonder maatvastheid te claimen|https://huggingface.co/cgb/triposr-onnx-webgpu
+66|game|Godot|Bouw een klein origineel spel met testscène|Start, bedien en test winst, verlies en herstart|https://godotengine.org/
+67|cad|Plattegrond en uitwisseling|Maak een indeling en lever passende uitwisselingsbestanden|Controleer schaal in doelprogramma, geen native DWG of SKP beloven|-
+68|cad|Werkbank en onderdelenlijst|Combineer maten, onderdelen en export met dossier|Controleer dat totalen en tekening overeenkomen|-
+69|taken|Persoonlijke correcties|Bewaar snelzinnen pas na controle van de eigenaar|Test zowel toepassen als vergeten|-
+70|pc|Demonstraties|Zet een eigen opname om in een voorstel voor een procedure|Probeer alleen op een kopie en controleer het doel|-
+71|video,media|Montage|Selecteer fragmenten op beeld of geluid en monteer met FFmpeg|Controleer begin, einde en audiosynchronisatie|https://ffmpeg.org/
+72|video,game|Houding en gebaren|Gebruik een eigen proefclip voor pose en invoer|Controleer tracking zonder permanente camera|https://ai.google.dev/edge/mediapipe/
+73|video|RelayVSR en Depth Anything|Herstel, vergroot of schat diepte in een kort fragment|Vergelijk flikkering, duur en framerate|https://huggingface.co/Comfy-Org/RelayVSR
+74|beheer|TimesFM en eenvoudige prognoses|Vergelijk een voorspeller met een naïeve referentie|Test apart op latere metingen en rapporteer tekort aan historie|https://huggingface.co/google/timesfm-2.5-200m-pytorch
+75|documenten,kennis|Oefenomgeving|Maak oefeningen uit een eigen handleiding|Koppel elk antwoord aan een vindbare bron|-
+76|video,audio|Podcast en nasynchronisatie|Combineer goedgekeurde tekst, Whisper, stem en montage|Controleer taal, lengte en synchronisatie|https://github.com/SYSTRAN/faster-whisper
+77|code|Arbor met Qwen|Zoek kleine formules of functies met testparen en controleer onafhankelijk|Gebruik ongeziene grensgevallen en geen willekeurige shell|https://github.com/RUC-NLPIR/Arbor
+78|foto|Boogu Edit|proef Vergelijk behoud van details met Qwen Image|Gebruik dezelfde referentie en opdracht|https://huggingface.co/realrebelai/Boogu-Image-Edit_GGUFs
+79|beeld|SeFi-Image Turbo|toegang Sla over zonder toegankelijke gewichten en passende toestemming|Verifieer licentie en toegang persoonlijk|https://huggingface.co/SeFi-Image/SeFi-Image-1B-turbo
+80|stem|dots.tts|proef Test als aanvullende lokale stem|Vergelijk snelheid en uitspraak op eigen taal|https://huggingface.co/dots-studio/dots.tts-mf
+81|web,code|Versiekeuze en Nex-N2-mini|Gebruik eerst deterministische vergelijking en test desgewenst Nex|Kies stabiel, platform en architectuur correct|https://huggingface.co/SebastianAldrin/Nex-N2-mini-GGUF
+82|pc|Agents-A1|Geef desgevraagd advies bij eigen schermafbeelding|Controleer knop en versie, voer zelf niets uit|https://huggingface.co/InternScience/Agents-A1-Q4_K_M-GGUF
+83|beeld|Krea 2 Turbo|Vergelijk illustraties met de gekozen beeldroute|Controleer compositie en beeldveiligheid voor en na|https://huggingface.co/krea-ai/krea-2
+84|media,muziek|MuSViT|Zoek overeenkomst in eigen toegestane bladmuziekscans|Test bij uitsnede en scheve foto met schaduw|https://huggingface.co/AEmotionStudio/musvit-models

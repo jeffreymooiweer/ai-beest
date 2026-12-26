@@ -1,0 +1,37 @@
+from pathlib import Path
+import subprocess as sp,sys,tempfile,os
+root=Path(r'C:\Program Files')
+ff=Path(os.environ['LOCALAPPDATA'])/'Microsoft'/'WinGet'/'Links'
+def unique(paths):
+ p=list(paths)
+ if len(p)<1:raise SystemExit('Installatie ontbreekt')
+ return str(sorted(p)[-1])
+def run(*a):sp.run([str(x) for x in a],check=True,timeout=200)
+if len(sys.argv)!=3:raise SystemExit('werkbestand.cmd pdf|info|png|wav|mp4 bestand')
+kind=sys.argv[1]
+src=Path(sys.argv[2]).resolve(strict=True)
+if not src.is_file():raise SystemExit('Geen bestand')
+out=src.with_suffix('.'+kind)
+if kind!='info' and out.exists():raise SystemExit('Bestaat al: '+str(out))
+if kind=='pdf':
+ if src.suffix.lower() not in ('.rtf','.docx','.odt','.ods','.odp','.xlsx','.pptx','.txt','.doc','.xls','.ppt'):raise SystemExit('Geen Office-document')
+ with tempfile.TemporaryDirectory(prefix='Qwen-Lo-') as tmp:
+  run(root/'LibreOffice/program/soffice.com','-env:UserInstallation='+Path(tmp).as_uri(),'--headless','--nologo','--norestore','--convert-to','pdf','--outdir',src.parent,src)
+elif kind=='info':
+ import json
+ info=json.loads(sp.check_output([ff/'ffprobe.exe','-v','error','-show_entries','format=duration,size:stream=codec_name,width,height,sample_rate,channels','-of','json',src],timeout=45))
+ lines=[src.name+' '+info['format']['size']+' bytes']
+ for x in info['streams'][:8]:
+  if 'width' in x: lines.append(x['codec_name']+' '+str(x['width'])+'x'+str(x['height']))
+  if 'sample_rate' in x: lines.append(x['codec_name']+' '+str(x['sample_rate'])+' Hz '+str(x.get('channels'))+' kanaal')
+ print(' | '.join(lines))
+ raise SystemExit(0)
+elif kind=='png':
+ if src.suffix.lower() not in ('.png','.jpg','.jpeg','.bmp','.tif','.tiff','.webp','.avif'):raise SystemExit('Geen rasterafbeelding')
+ run(unique(root.glob('ImageMagick-*/magick.exe')),src,'-auto-orient','-strip',out)
+elif kind in ('mp4','wav'):
+ opts=['-vn','-ar','16000','-ac','1','-c:a','pcm_s16le'] if kind=='wav' else ['-c:v','libx264','-preset','fast','-crf','21','-c:a','aac','-movflags','+faststart']
+ run(ff/'ffmpeg.exe','-nostdin','-v','error','-n','-i',src,*opts,out)
+else:raise SystemExit('Onbekende taak')
+if not out.is_file() or out.stat().st_size==0:raise SystemExit('Geen uitvoer')
+print(str(out)+' '+str(out.stat().st_size)+' bytes')

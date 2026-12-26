@@ -1,0 +1,62 @@
+from cli import *
+B=APP.parent/'Atelier48'
+def extra(v):
+ if v['job']=='nitro':
+  prompt=v['text'].strip()
+  check(2<=len(prompt)<=1300 and not re.search(r'(?i)[\x00]|<\s*(lora|lyco|embedding)\s*:',prompt),'Ongeldige opdracht voor een conceptafbeelding.')
+  from nitro import generate
+  f=output('Nitro')
+  generate(prompt,f,1,int.from_bytes(os.urandom(3),'big'))
+  return fileinfo(f,'NitroFusion2 · snelle schets · Radeon')
+ if v['job']=='tint':
+  from taken import picture,render,Image
+  from tint import start,tint
+  check((B/'code/tev-vulkan/libteveration.dll').is_file() and (B/'modellen/Teveration-1-balanced.gguf').is_file(),'De lokale onderdelen voor inkleuren ontbreken.')
+  from PIL import ImageChops
+  im=picture(v)
+  check(max(im.size)<=5*min(im.size) and min(im.size)>=96,'Gebruik een foto van minstens 96 pixels aan de korte zijde en maximaal 5 op 1.')
+  rgb=im.convert('RGB')
+  miniature=rgb.copy()
+  miniature.thumbnail((256,256))
+  r,g,b=miniature.split()
+  from PIL import ImageStat
+  check(max(ImageStat.Stat(ImageChops.difference(a,c)).mean[0] for a,c in ((r,g),(r,b),(g,b)))<9,'Gebruik een zwart-witfoto of een scan in grijstinten.')
+  with render():
+   f=output('Kleur')
+   result=tint(start(),im)
+   check(im.size==result.size,'De afmetingen zijn veranderd.')
+   result.save(f)
+  return fileinfo(f,'Teveration-1 · ingekleurd met behoud van details. De kleuren zijn een schatting.')
+ if v['job']=='vind':
+  from taken import picture
+  from vind import locaties,markeer
+  im=picture(v)
+  pos=locaties(im,v['text'])
+  if not pos:return dict(text='Mirage · Geen exacte overeenkomst gevonden. Een kleine of onscherpe tekst kan zijn gemist.')
+  if len(pos)>32:return dict(text='Meer dan 32 overeenkomsten. Gebruik een kleinere uitsnede.')
+  f=output('Mirage')
+  markeer(im,pos).save(f)
+  return fileinfo(f,'Mirage · '+('1 mogelijke plek gemarkeerd.' if len(pos)==1 else str(len(pos))+' plekken gemarkeerd, geen keuze gemaakt.'))
+ if v['job']=='fragment':
+  name=v['file']
+  check(re.fullmatch(r'[\w -][\w .-]{0,100}\.mp4',name,re.I) and '..' not in name and type(v['begin'])is int and 0<=v['begin']<=99999,'Kies een MP4 en een geldige starttijd.')
+  import msvcrt
+  with open(B/'analyse.lock','a+b')as lock:
+   lock.seek(0)
+   try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+   except OSError:raise ValueError('Er loopt al een videoanalyse. Probeer het straks opnieuw.')
+   try:raw=run([B/'venv/Scripts/python.exe','-I',B/'fragment.py',name,str(v['begin'])],wait=240,cwd=B,env={'PYTHONUTF8':'1'})
+   finally:lock.seek(0);msvcrt.locking(lock.fileno(),msvcrt.LK_UNLCK,1)
+  data=json.loads(re.search('^FILM48=(.*)',raw,re.M)[1])
+  check('fout'not in data,data.get('fout'))
+  def schoon(s):
+   return re.sub(r'[^\w ,.\-?!À-ÿé’%€()]',' ',s).replace('://',' ').strip()[:435]or 'onduidelijk'
+  t=lambda f: ('%.1f'%f).replace('.',',')
+  vis=data['beeld']
+  lines=['WeMM · '+str(v['begin'])+'–'+t(data['eind'])+' s · '+str(data['n'])+' beeldmomenten']
+  if data['geluid']:
+   lines+=['Duidelijk geluid tussen '+t(data['van'])+' en '+t(data['tot'])+' s.','Mogelijke spraak · '+schoon(data['spraak'])]
+  else:lines+=['Geen duidelijk geluid gevonden.']
+  lines+=['Beeld in dat tijdvak (Engels) · '+schoon(vis),'Steekproef. Ook muziek of ruis kan het tijdvak bepalen. Controleer namen en details.']
+  return dict(text='\n\n'.join(lines))
+ raise ValueError('Geen aanvullende specialist voor deze opdracht.')

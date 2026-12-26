@@ -1,0 +1,68 @@
+"""Lokale transcriptie, zonder schrijflog of toegang tot de pc."""
+import io,re,secrets,threading,os,asyncio
+from pathlib import Path
+from fastapi import FastAPI,Header,UploadFile,File,Form,HTTPException
+from faster_whisper import WhisperModel
+from faster_whisper.audio import decode_audio
+from concurrent.futures import ThreadPoolExecutor
+app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+KEY=Path('/dienst/spraak.key').read_text().strip()
+model=WhisperModel('/gewicht',device='cpu',compute_type='int8',cpu_threads=5,num_workers=1,local_files_only=True)
+lock=asyncio.Semaphore(1)
+num='nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien zeventien achttien negentien twintig'.split()
+def words(x):
+ return [str(num.index(s))if s in num else s for s in re.findall(r'[\w]+',x.casefold().replace('één','een'))]
+def number(w):return w.isdecimal()
+def normalize(txt):
+ # Splits Nederlandse telwoorden en eenheid zonder het getal zelf te veranderen.
+ txt=re.sub(r'(?i)\b('+'|'.join(num[2:])+r')(?=kratten\b|dozen\b|pakken\b|stuks\b|rollen\b|pallets\b)',r'\1 ',txt)
+ txt=re.sub(r'(?i)\bwat kost een (?=(?:\d+|'+'|'.join(num[2:])+r')\s+(?:dozen|kratten|pakken|stuks|rollen|pallets)\b)','Wat kosten ',txt)
+ return txt.strip()
+def fields(x):
+ w=words(x)
+ return ([y for y in w if number(y)],[y for y in w if y in ('niet','geen','nooit','niets','zonder','alleen')],[y for y in w if y in ('kratten','stuks','dozen','pallets','liter','kilo','euro','uur','cent')],[(y,w[i+1])for i,y in enumerate(w[:-1])if y in ('naar','van','voor','richting','aan')])
+def doubt(txt):
+ w=words(txt)
+ if re.search(r'(?i)\b\d{1,3}[.]\d{3}\b|\b(?:[2-9]\d|1\d\d)\s*uur\b|\b(?:verplaats|stuur|verstuur|bezorg)\w*\s+\w+\s+(?:katten|tozen)\b',txt):return True
+ if 'cijfers'in w and 'code'in w:
+  p=re.search(r'(?i)\b(\w+)\s+(?:losse\s+)?cijfers',txt)
+  if p and words(p[1]) and words(p[1])[0].isdigit():
+   count=int(words(p[1])[0])
+   raw=re.split(r'(?i)\b(?:lees|geef|als)\b',txt)[0]
+   if len(''.join(i for i in words(raw) if number(i)))!=count:return True
+ return False
+def transcribe(b,lang):
+ audio=decode_audio(io.BytesIO(b))
+ if len(audio)<1600 or len(audio)>16000*600:raise ValueError()
+ nl=lang in ('nl','nl-NL','')
+ first,_=model.transcribe(audio,language='nl' if nl else lang,beam_size=1,condition_on_previous_text=False,temperature=0,word_timestamps=True,hotwords='kratten, dozen, pallets, stuks, uren, minuten, euro, adressen' if nl else None)
+ parts=[]
+ for seg in list(first):
+  txt=normalize(seg.text) if nl else seg.text
+  if not txt:continue
+  if nl:
+   action=bool(re.search(r'(?i)\b(?:verplaats|verwijder|verstuur|wis|stuur|annuleer|betaal|koop|bestel|installeer|verzend|download|open|start|voer uit)\w*\b',txt))
+   risky=doubt(txt)or action and not any(k in words(txt)for k in ('niet','nooit','niets','geen','alleen'))or any(w.probability<.48 and (any(t.isdecimal()for t in words(w.word)) or action)for w in seg.words or [])
+   if risky:
+    # Tweede lezing van alleen de onzekere uiting met andere decodering.
+    chunk=audio[max(int((seg.start-.3)*16000),0):int((seg.end+.4)*16000)]
+    check,_=model.transcribe(chunk,language='nl',beam_size=4,condition_on_previous_text=False,temperature=0,initial_prompt='Nederlandse gesproken opdracht. Let op de aantallen, plaatsen, dozen, kratten en bedragen.')
+    alt=normalize(' '.join(t.text for t in check))
+    if not alt or fields(alt)!=fields(txt) or doubt(txt):
+     return 'Spraakcontrole nodig. Geen actie. Controleer het aantal, de eenheid, ontkenning en bestemming. Gehoord: '+txt[:320]
+  parts.append(txt)
+ return ' '.join(parts).strip()
+@app.get('/health')
+async def health():return {'ok':True}
+@app.post('/v1/audio/transcriptions')
+async def route(file:UploadFile=File(...),language:str=Form('nl'),authorization:str=Header('')):
+ if not secrets.compare_digest(authorization,'Bearer '+KEY):raise HTTPException(401)
+ if not re.fullmatch('[a-z]{2}(?:-[A-Z]{2})?',language):raise HTTPException(400)
+ data=await file.read(16000001);await file.close()
+ if len(data)>16000000:raise HTTPException(413)
+ async with lock:
+  try:return dict(text=await asyncio.to_thread(transcribe,data,language))
+  except Exception:raise HTTPException(422,'Geen leesbare opname.')from None
+if __name__=='__main__':
+ import uvicorn
+ uvicorn.run(app,host='127.0.0.1',port=8903,access_log=False,log_level='error',limit_concurrency=5)

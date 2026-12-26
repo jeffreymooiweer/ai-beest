@@ -1,0 +1,85 @@
+from maten import *
+import csv,collections
+def bank(q):
+ s=schoon(q)
+ eis(not re.search(r'\b(?:hoekbank|verstelbaar|wielen|wieltjes|wasbak|deurtjes|vouwdeur|bankschroef|staal|metalen|bankschroeven|onder elkaar|schuifdeur|andere kant|linkszijdig)\b',s),'De werkbankfunctie tekent een rechte houten werkbank met onderplank en lades naast elkaar. Geef de buitenmaten, het aantal lades en de plaatdikte.')
+ w,d,z=buiten(s,'bank')
+ th=maat(s,'plaatdikte|plaatmateriaal|bladdikte|materiaal van|plaat van|dik plaatmateriaal|dikte|dik')
+ if th is None:
+  r=re.search(N+r'\s*(mm|cm)\s+(?:multiplex|mdf|berken|eiken|plaatmateriaal|plaat|hout)',s)
+  if r:th=num(*r.groups())
+ eis(th is not None,'Hoe dik is het plaatmateriaal? Antwoord in deze chat bijvoorbeeld met “Plaatdikte 18 mm”.')
+ numl=re.search(r'\b([0-9]+)\s*(?:gelijke |brede |houten )?(?:lades?|laden|lader?en)\b',s)
+ eis(numl is not None,'Hoeveel lades naast elkaar wil je? Kies 1 t/m 8 en vermeld de buitenmaten en plaatdikte.')
+ n=int(numl[1])
+ eis(1<=n<=8 and 800<=w<=4000 and 420<=d<=1250 and 650<=z<=1350 and 12<=th<=36,'Kies 1 t/m 8 lades, 800–4000 mm breedte, 420–1250 mm diepte, 650–1350 mm hoogte en 12–36 mm plaatdikte.')
+ g=70;off=36;back=32
+ h=210;b=z-th-h
+ total=w-2*off
+ pitch=(total-th)/n;inside=pitch-th
+ eis(inside>=170,'Er blijft te weinig ruimte over voor elke lade. Kies minder lades of een bredere werkbank.')
+ parts=[];color={};groep={};out=[]
+ def add(name,p,dim,c='eiken',group=0,mat='Plaat'):
+  pos=[round(float(i),6)for i in p];size=[round(float(i),6)for i in dim]
+  eis(min(size)>0,'Onderdeel zonder bruikbare afmetingen.')
+  parts.append([name,pos,size,c])
+  groep[name]=group
+  out.append([name,mat,*size])
+ add('Werkblad',[0,0,z-th],[w,d,th])
+ for i,x in enumerate([off,w-off-g]):
+  for j,y in enumerate([back,d-back-g]):
+   add('Poot %d'%(2*i+j+1),[x,y,0],[g,g,b],'donker',0,'Balk 70x70')
+  add('Dwarsregel %d'%(i+1),[x,back+g,112],[g,d-2*(back+g),g],'donker',0,'Balk 70x70')
+ for i,y in enumerate([back,d-back-g]):
+  add('Langsregel %d'%(i+1),[off+g,y,112],[total-2*g,g,g],'donker',0,'Balk 70x70')
+ add('Onderplank',[off+g,back,182],[total-2*g,d-2*back,th])
+ add('Draagplaat',[off,back,b],[total,d-2*back,th],'donker')
+ add('Achterregel',[off,d-back-th,b+th],[total,th,h-th],'donker')
+ for j in range(n+1):
+  add('Staander %d'%(j+1),[off+j*pitch,back,b+th],[th,d-2*back-th,h-th],'donker')
+ frontkleur=next((x for x in ['blauw','groen','wit','zwart','rood','oranje','paars']if x in s),'petrol')
+ length=d-2*back-2*th-32
+ clearance=12.5
+ for i in range(n):
+  j=i+1;x=off+i*pitch+th
+  left=x+clearance;wd=inside-2*clearance
+  prefix='Lade '+str(j)+' '
+  y=back+th;low=b+th+5;hh=h-2*th-24
+  add(prefix+'front',[x+2,back,b+th+2],[inside-4,th,h-th-4],frontkleur,j)
+  add(prefix+'greep',[x+inside/2-60,back-25,b+h*.65],[120,25,15],'messing',j,'Beslag')
+  add(prefix+'bodem',[left,y,low],[wd,length,th],'eiken',j)
+  for tag,X in [('links',left),('rechts',left+wd-th)]:add(prefix+tag,[X,y,low+th],[th,length,hh],'eiken',j)
+  add(prefix+'rug',[left+th,y+length-th,low+th],[wd-2*th,th,hh],'eiken',j)
+ uitslag=round(length*.68,2)
+ def checkskip(welke):
+  for (n1,p,a,c),(n2,q,b1,e) in itertools.combinations(parts,2):
+   def shift(n):return uitslag if groep[n] in welke else 0
+   vx,vy,vz=p;ux,uy,uz=q;vy-=shift(n1);uy-=shift(n2)
+   if all(min(A+size,B+dim)-max(A,B)>0.0001 for A,B,size,dim in zip([vx,vy,vz],[ux,uy,uz],a,b1)):
+    raise ValueError('Botsing tussen '+n1+' en '+n2+'. Geen export.')
+ checkskip([]);checkskip(range(1,n+1))
+ for j in range(1,n+1):checkskip([j])
+ return dict(soort='bank',w=w,h=d,t=z,plaatdikte=th,lades=n,delen=parts,ladegroep=groep,onderdelen=out,uitslag=uitslag,geleiderspeling=clearance,controles=n+2,pauze=bool(re.search(r'pauzeer|stop na (?:de )?(?:cad|zaaglijst)',s)))
+def maakbank(folder,m):
+ from bouwen import maakcad,save,load,check,B
+ from vorm68 import licht
+ from spel68 import maakspel
+ with (folder/'zaaglijst.csv').open('w',encoding='utf-8-sig',newline='')as f:
+  writer=csv.writer(f,delimiter=';')
+  writer.writerow(['Onderdeel','Materiaal','X in mm','Y in mm','Z in mm','Aantal'])
+  for item in m['onderdelen']:writer.writerow([*item[:2]]+[('%.6f'%i).rstrip('0').rstrip('.').replace('.',',')for i in item[2:]]+[1])
+ (folder/'Materiaal.txt').write_text('Conceptmodel voor een vrijstaande werkbank. Buitenmaten en houtmaten in mm. De assen van de zaaglijst zijn de assen in gemonteerde toestand. Sorteer op dikte per plaat. Controleer zaagsnede, nerfrichting, belasting, verbindingen, veiligheid tegen kantelen en werkelijk beslag vóór het zagen.\nUitgangspunten zijn balken 70 x 70 mm, frontspeling 2 mm per kant, geleiderspeling 12,5 mm per zijde, indicatieve grepen en een onderplank. Schroeven en geleiders zijn niet gemodelleerd. De lade-uitslag is een illustratie. Het concept is niet constructief getoetst.\n','utf8')
+ if not (folder/'mac-controle.json').exists():maakcad(folder)
+ if m.get('pauze'):return None
+ with (folder/'zaaglijst.csv').open(encoding='utf-8-sig',newline='')as f:
+  rows=list(csv.reader(f,delimiter=';'))[1:]
+ check(len(rows)==len(m['delen'])and all(row[0]==part[0]and all(abs(float(a.replace(',','.'))-b)<.001 for a,b in zip(row[2:5],part[2]))for row,part in zip(rows,m['delen'])),'De zaaglijst komt niet overeen met de onderdelen.')
+ r=licht(folder)
+ beeld=load(folder/'render.json')
+ check(all(abs(x*1000-m[k])<.001 for x,k in zip(beeld['afmetingen_m'],'wht')) and beeld['objecten']==len(m['delen']),'De Blender-scène wijkt af van het ontwerp.')
+ (folder/'voorbeeld.png').replace(folder/'render.png')
+ info=maakspel(folder,'bank.gd',dict(delen=[[groep,m['ladegroep'][groep],p,d,c]for groep,p,d,c in m['delen']],w=m['w'],h=m['h'],t=m['t'],n=m['lades'],uitslag=m['uitslag']))
+ check(info['getest']==m['lades'] and info['dicht'],'De ladeproef is niet geslaagd.')
+ (folder/'voorbeeld.png').replace(folder/'interactief.png')
+ (folder/'render.png').replace(folder/'voorbeeld.png')
+ return ('**Werkbank** · %g × %g × %g mm · %d lades · plaat %g mm. %d onderdelen inclusief grepen. STEP en ladebeweging opnieuw gecontroleerd. '%(m['w'],m['h'],m['t'],m['lades'],m['plaatdikte'],len(m['delen']))+r+'\n\nZIP met zaaglijst, meetrapporten, FreeCAD, STEP, losse STL-bestanden, GLB, Blender en Godot. Op de pc staat '+chr(96)+str(folder/'Start.exe')+chr(96)+'. Open de lades met de cijfertoetsen of spatie. Controleer constructie en beslag vóór het zagen.')

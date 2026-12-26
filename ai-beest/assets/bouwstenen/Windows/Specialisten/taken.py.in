@@ -1,0 +1,148 @@
+from cli import *
+from PIL import Image,ImageOps
+def picture(v):
+ path=path_for(v['file'])
+ with Image.open(path)as im:
+  check(im.format in ('PNG','JPEG','WEBP')and max(im.size)<=8192 and im.width*im.height<=20000000,'Gebruik een foto tot 20 megapixel.')
+  return ImageOps.exif_transpose(im).convert('RGBA')
+def ben(v):
+ import numpy as np,onnxruntime as ort
+ im=picture(v)
+ opt=ort.SessionOptions();opt.intra_op_num_threads=6;opt.inter_op_num_threads=1
+ net=ort.InferenceSession(str(MODELS/'ben3.onnx'),sess_options=opt,providers=['CPUExecutionProvider'])
+ a=np.asarray(im.convert('RGB').resize((1024,1024),Image.Resampling.BICUBIC),dtype=np.float32).transpose(2,0,1)/255.
+ masks,scores=net.run(None,{'images':a[None]})
+ alpha=Image.fromarray(np.uint8(masks[0,int(scores[0].argmax())]*255+.5)).resize(im.size,Image.Resampling.LANCZOS)
+ from PIL import ImageChops
+ alpha=ImageChops.multiply(alpha,im.getchannel('A'))
+ lo,hi=alpha.getextrema()
+ check(lo<64 and hi>175,'Geen duidelijke scheiding tussen onderwerp en achtergrond.')
+ f=output('BEN3')
+ im.putalpha(alpha);im.save(f)
+ return fileinfo(f,'BEN3 · transparante PNG')
+import tempfile,msvcrt
+SD=APP.parent/'sd'/'sd-cli.exe'
+@contextlib.contextmanager
+def render():
+ import urllib.request as ur
+ with (OUT/'.render.lock').open('a+b') as f:
+  f.seek(0)
+  try:msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+  except OSError:raise ValueError('Er loopt al een bewerking. Probeer straks opnieuw.')
+  try:
+   with ur.urlopen('http://127.0.0.1:11435/qwen-capaciteit',timeout=6)as r:check(not json.load(r)['beeld_bezig'],'Er loopt al een Qwen-beeldtaak.')
+   with ur.urlopen('http://127.0.0.1:11434/api/ps',timeout=6)as r:models=json.load(r)['models']
+   for model in models:
+    check(model['digest'] in ('LOKALE_DIGEST_1','LOKALE_DIGEST_2'),'Andere modeltaak actief.')
+   for model in models:
+    body=json.dumps(dict(model=model['name'],stream=False,keep_alive=0)).encode()
+    with ur.urlopen(ur.Request('http://127.0.0.1:11434/api/generate',body,{'Content-Type':'application/json'}),timeout=50)as r:r.read()
+   with tempfile.TemporaryDirectory(prefix='beeld-',dir=OUT) as tmp:
+    yield Path(tmp)
+  finally:
+   f.seek(0);msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+def scale(v):
+ im=picture(v)
+ fac=v['scale']
+ expected=tuple(t*fac for t in im.size)
+ check(fac in (2,4) and min(im.size)>=64 and max(expected)<=4096 and expected[0]*expected[1]<=16777216,'Kies 2× of 4× tot maximaal 4096 pixels per zijde.')
+ f=output('Kandinsky')
+ with render()as temp:
+  rgb=im.convert('RGB')
+  args=[SD,'-M','dgl','--script',APP/'flash.dgl','--disable-image-metadata','--autodl','off','--conv-direct','off']
+  for k,val in dict(input_path='bron.png',output_path='groot.png',dit_path=(MODELS/'flash.safetensors').as_posix(),vae_path=(MODELS/'flux1.safetensors').as_posix(),creativity=1,upscale_factor=fac).items():
+   args+=['--dgl-arg',k+'='+str(val)]
+  def tile(crop):
+   crop.save(temp/'bron.png')
+   dst=temp/'groot.png'
+   dst.unlink(missing_ok=True)
+   log=run(args,cwd=temp,wait=230)
+   check('AMD Radeon RX 7800 XT' in log,'Radeon niet herkend.')
+   with Image.open(dst)as res:
+    check(res.size==tuple(fac*t for t in crop.size) and max(b-a for a,b in res.getextrema()[:3])>5,'Afwijkende afmetingen of vlak resultaat.')
+    return res.convert('RGB')
+  if max(expected)<=2048:result=tile(rgb)
+  else:
+   import numpy as np
+   w,h=im.size
+   def split(t):
+    if t*fac<=2048:return [(0,t)]
+    return [(0,(t+1)//2+96//fac),(t//2-96//fac,t)]
+   result=Image.new('RGB',expected)
+   for y,Y in split(h):
+    for x,X in split(w):
+     part=tile(rgb.crop((x,y,X,Y)))
+     blend=np.ones((part.height,part.width),dtype=np.float32)
+     if x:blend[:,:192]*=np.linspace(0,1,192)[None,:]
+     if y:blend[:192]*=np.linspace(0,1,192)[:,None]
+     result.paste(part,(fac*x,fac*y),Image.fromarray(np.uint8(blend*255+.5)))
+  if im.getchannel('A').getextrema()[0]<255:result.putalpha(im.getchannel('A').resize(expected,Image.Resampling.LANCZOS))
+  result.save(f)
+ return fileinfo(f,'Kandinsky Flash · Radeon · '+str(fac)+'×')
+def draw(v):
+ prompt=v['text'].strip()
+ check(2<=len(prompt)<=1500 and not re.search(r'(?i)\0|<\s*(?:lora|lyco|embedding)\s*:',prompt),'Ongeldige beeldopdracht.')
+ f=output('Ideogram')
+ with render()as temp:
+  w=h=1024
+  (temp/'opdracht.txt').write_text(prompt,encoding='utf-8')
+  args=[SD,'--diffusion-model',MODELS/'ideogram_4.6-Q4_K_M.gguf','--llm',APP.parent/'weights'/'Qwen3VL-8B-Instruct-Q4_K_M.gguf','--vae',MODELS/'flux2.safetensors','--prompt-file','opdracht.txt','--steps','12','-s',str(int.from_bytes(os.urandom(3),'big')),'--disable-image-metadata','--attn-type','off','--conv-direct','off','--vae-tiling','--vae-tile-size','512x512','-o','resultaat.png']
+  if v.get('file'):
+   im=picture(v).convert('RGB')
+   check(max(im.size)<=min(im.size)*5,'Kies een minder langwerpige foto.')
+   im.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+   im.save(temp/'referentie.png')
+   w,h=[max(256,round(t*1024/max(im.size)/32)*32) for t in im.size]
+   args+=['--ref-image','referentie.png']
+  log=run(args+['-W',w,'-H',h],cwd=temp,wait=320)
+  check('AMD Radeon RX 7800 XT' in log,'Radeon niet herkend.')
+  with Image.open(temp/'resultaat.png')as im:
+   check(im.size==(w,h) and max(b-a for a,b in im.getextrema()[:3])>10,'Vlak of onbruikbaar beeld.')
+   im.convert('RGB').save(f)
+ return fileinfo(f,'Ideogram 4.6 · Radeon · '+('bewerking' if v.get('file') else 'nieuw beeld'))
+
+
+def archive(v):
+ queue=APP/'wachtrij'
+ f=queue/('zoek-'+uuid.uuid4().hex)
+ req=f.with_suffix('.vraag');res=f.with_suffix('.antwoord')
+ f.write_text(json.dumps(v),encoding='utf8')
+ f.replace(req)
+ def start():
+  subprocess.Popen([APP/'zoeken'/'Scripts'/'python.exe','-I',APP/'zoekdienst.py'],cwd=APP,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True,creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP,env={**os.environ,'HF_HUB_OFFLINE':'1','PYTHONUTF8':'1','MKL_NUM_THREADS':'7','OPENBLAS_NUM_THREADS':'1'})
+ start()
+ try:
+  for i in range(1960):
+   if res.exists():
+    out=json.loads(res.read_text('utf8'))
+    check('text' in out,'Zoektaak gestopt. Controleer het bestand en probeer opnieuw.')
+    return out
+   if i==42 and req.exists():start()
+   time.sleep(.25)
+  raise ValueError('Mediamap is bezig. Controleer de index voordat je verdergaat.')
+ finally:
+  req.unlink(missing_ok=True)
+  res.unlink(missing_ok=True)
+
+def process(v):
+ if v['job']=='combi':
+  check(v['first']in ('ben','ideogram'),'Niet ondersteunde combinatie.')
+  r=ben(v) if v['first']=='ben' else draw(v)
+  try:
+   z=scale({'file':r['file'],'scale':v['scale']})
+   z['text']=('BEN3' if v['first']=='ben' else 'Ideogram 4.6')+' + '+z['text']
+   return z
+  except Exception:
+   r['text']+=' · Eerste stap geslaagd, vergroting mislukt.'
+   return r
+ if v['job'] in ('index','zoek'):return archive(v)
+ if v['job']=='vertaal':
+  from vertalen import translate
+  return translate(v)
+ if v['job'] in ('kijk','herlees'):
+  from kijken import read
+  return read(v)
+ if v['job']=='ideogram':return draw(v)
+ if v['job']=='upscale':return scale(v)
+ if v['job']=='ben':return ben(v)
+ raise ValueError('Onbekende taak.')

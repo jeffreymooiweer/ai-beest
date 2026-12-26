@@ -1,0 +1,7 @@
+# Behoud de exacte bytes van het pakket voor SHA256SUMS op alle platforms.
+/ai-beest/** -text
+/install.py -text
+/START-HIER.html -text
+/SHA256SUMS text eol=lf
+/*.md text eol=lf
+*.png binary

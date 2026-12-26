@@ -1,0 +1,17 @@
+from pathlib import Path
+import sys,os,time,json,subprocess,re,shutil
+S=Path(r'__APP_WIN__\Specialisten')
+sys.path.insert(0,str(S))
+from taken import render,SD,MODELS,Image
+M=S.parent/'Atelier48'/'modellen'
+def generate(prompt,output,steps=1,seed=4812,record=None):
+ with render()as temp:
+  (temp/'opdracht.txt').write_text(prompt,encoding='utf-8')
+  args=[SD,'--diffusion-model',M/'nf2-Q4_K_M.gguf','--llm',M/'Qwen3-4B-Instruct-2507-Q4_K_M.gguf','--vae',MODELS/'flux1.safetensors','--prompt-file','opdracht.txt','--steps',steps,'--cfg-scale','1','--flow-shift','6','--rng','cpu','-s',seed,'--disable-image-metadata','--attn-type','off','--conv-direct','off','--vae-tiling','--vae-tile-size','512x512','-o','resultaat.png','-W',1024,'-H',1024]
+  proc=subprocess.run(list(map(str,args)),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=210,cwd=temp,creationflags=subprocess.CREATE_NO_WINDOW,stdin=subprocess.DEVNULL)
+  log=proc.stdout.decode('utf8','replace')
+  if record:Path(record).write_text(log,encoding='utf8')
+  if proc.returncode or 'AMD Radeon RX 7800 XT' not in log:raise ValueError('NitroFusion kon de Radeon niet gebruiken.')
+  with Image.open(temp/'resultaat.png')as im:
+   if im.size!=(1024,1024) or max(b-a for a,b in im.getextrema()[:3])<40:raise ValueError('Beeldcontrole mislukt.')
+   im.convert('RGB').save(output)

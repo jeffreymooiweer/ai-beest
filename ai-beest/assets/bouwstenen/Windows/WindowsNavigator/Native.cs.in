@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Automation;
+using System.Text.RegularExpressions;
+
+namespace WindowsNavigator;
+
+record Window(IntPtr H,int Pid,string Process,string Title) {
+    internal string Id => "W"+H.ToInt64();
+    internal string Summary => Id+" "+Process+" "+Native.Short(Title,82);
+}
+
+static class Native {
+    delegate bool EachWindow(IntPtr h,IntPtr l);
+    [DllImport("user32.dll")] internal static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow fn, IntPtr param);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h,int mode);
+    [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint which);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out int value,int sz);
+    [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr h,out Rect r);
+    [DllImport("user32.dll")] static extern uint SendInput(uint count,INPUT[] data,int size);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr h,uint msg,IntPtr wp,string lp,uint flags,uint timeout,out IntPtr value);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint id,ref GuiInfo info);
+    [StructLayout(LayoutKind.Sequential)] struct GuiInfo {public int size,flags;public IntPtr active,focus,capture,menu,move,caret;public Rect caretRect;}
+    [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left,Top,Right,Bottom; }
+    [StructLayout(LayoutKind.Sequential)] internal struct Point {public int X,Y;}
+    [StructLayout(LayoutKind.Explicit,Size=40)] struct INPUT
+    {
+        [FieldOffset(0)]internal uint type;
+        [FieldOffset(8)]internal ushort vk;
+        [FieldOffset(10)]internal ushort scan;
+        [FieldOffset(12)]internal uint flags;
+        [FieldOffset(20)]internal uint mouse;
+    }
+    static readonly Regex Deny=new(@"(?i)^(cmd|pwsh|powershell.*|WindowsTerminal|OpenConsole|conhost|Regedit|taskmgr|mmc|explorerframe|systemsettings.*|securityhealth.*|credentialui.*|LogonUI|consent|.*keepass.*|.*bitwarden.*|.*1password.*|.*lastpass.*|.*dashlane.*|codex.*|chatgpt.*|tether|runas|msiexec|rundll32|mstsc|wscript|cscript|LockApp|Taskmgr|StartMenuExperienceHost|SearchHost|ShellExperienceHost|TextInputHost|WindowsSecurity.*|WinStore\.App|.*password.*)$");
+    internal static readonly Regex Sensitive=new(@"(?i)(passwo[r]?d|wachtwoord|[Ii]nloggen|aanmeld(en|ing)|sign[ -]?in|two.factor|authenticator|verificatiecode|beveiligingscode|api[ _-]?(sleutel|key)|private key|access[ _-]?token|recovery phrase|creditcard|pincode|authenticatie|Windows-beveiliging)");
+    internal static string Short(string s,int n=64) {s=Regex.Replace(s??"",@"\s+"," ").Trim();return s.Length<=n?s:s[..n]+"…";}
+    internal static string Fold(string s)=>Short(s,520).ToLowerInvariant().TrimEnd('…',':').Trim();
+    static string ReadTitle(IntPtr h){var b=new StringBuilder(512);GetWindowText(h,b,b.Capacity);return b.ToString();}
+    internal static Window Describe(IntPtr h)
+    {
+        if(h==IntPtr.Zero||!IsWindowVisible(h)||!IsWindowEnabled(h))return null;
+        GetWindowThreadProcessId(h,out int pid);
+        if(pid==Environment.ProcessId||pid<=0)return null;
+        var title=ReadTitle(h);
+        if(string.IsNullOrWhiteSpace(title)||Sensitive.IsMatch(title))return null;
+        if(DwmGetWindowAttribute(h,14,out var cloaked,4)==0 && cloaked!=0)return null;
+        var cls=new StringBuilder(200);GetClassName(h,cls,cls.Capacity);
+        if(cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "ConsoleWindowClass" or "tooltips_class32")return null;
+        string proc;
+        try{using var p=Process.GetProcessById(pid);proc=p.ProcessName;}catch{return null;}
+        if(Deny.IsMatch(proc))return null;
+        if(!proc.Equals("notepad",StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(title,"(?i)Open WebUI|ChatGPT|Codex desktop"))return null;
+        if(proc.Equals("explorer",StringComparison.OrdinalIgnoreCase)&&cls.ToString() is not ("CabinetWClass" or "ExploreWClass"))return null;
+        return new(h,pid,proc,title);
+    }
+    internal static List<Window> Windows()
+    {
+        var list=new List<Window>();
+        EnumWindows((h,_)=>{try {var w=Describe(h);if(w!=null)list.Add(w);}catch{}return list.Count<80;},IntPtr.Zero);return list;
+    }
+    internal static string Alias(string s)=>Fold(s).Replace(".exe","") switch {
+        "kladblok" or "notepad" or "windows notepad"=>"notepad",
+        "rekenmachine" or "calculator" or "calc" or "windows calculator"=>"calculator",
+        "verkenner" or "bestandsverkenner" or "explorer" or "file explorer" or "windows verkenner"=>"explorer",
+        "paint" or "mspaint"=>"mspaint","word" or "microsoft word"=>"winword","powerpoint" or "microsoft powerpoint"=>"powerpnt","microsoft excel"=>"excel",
+        var t=>t };
+    internal static bool Matches(Window w,string app)
+    {
+        string alias=Alias(app),proc=Fold(w.Process);
+        if(alias=="calculator")return proc is "calculatorapp" or "calculator" or "calc" || (proc=="applicationframehost"&&Regex.IsMatch(w.Title,"(?i)rekenmachine|calculator"));
+        if(alias=="mspaint")return proc is "mspaint" or "paint";
+        return proc==alias;
+    }
+    internal static Window Resolve(string app)
+    {
+        if(string.IsNullOrWhiteSpace(app))throw new UserError("Geef app of W-nummer. action=view zonder app toont de vensters.");
+        var all=Windows();
+        var exact=all.Where(w=>Fold(w.Id)==Fold(app)||w.H.ToString()==app||Fold(w.Title)==Fold(app)).ToList();
+        if(exact.Count==0)exact=all.Where(w=>Matches(w,app)).ToList();
+        if(exact.Count==0 && app.Length>=3 && !Regex.IsMatch(app,@"^[Ww]?\d+$"))exact=all.Where(w=>Fold(w.Title).Contains(Fold(app))).ToList();
+        if(exact.Count==0)throw new UserError("Geen beschikbaar venster voor deze naam. Gebruik action=open of action=view zonder app.");
+        if(exact.Count>1)throw new UserError("Kies één W-nummer uit deze vensters:\n"+string.Join("\n",exact.Take(8).Select(w=>w.Summary)));
+        return exact[0];
+    }
+    internal static void Check(Window w,bool front=false)
+    {
+        if(Describe(w.H)?.Pid!=w.Pid) throw new UserError("Het venster is veranderd of beschermd. Gebruik action=view.");
+        if(front && (IsIconic(w.H)||GetForegroundWindow()!=w.H))throw new UserError("Gestopt. Het doelvenster staat niet meer op de voorgrond. Controleer het met action=view.");
+    }
+    internal static bool Activate(Window w)
+    {
+        Check(w);
+        if(IsIconic(w.H)){ShowWindowAsync(w.H,9);Thread.Sleep(220);}
+        if(GetForegroundWindow()!=w.H){SetForegroundWindow(w.H);Thread.Sleep(170);}
+        if(GetForegroundWindow()!=w.H && Describe(w.H)?.Pid==w.Pid)
+        {
+            try{AutomationElement.FromHandle(w.H).SetFocus();Thread.Sleep(140);}catch{}
+        }
+        return GetForegroundWindow()==w.H && !IsIconic(w.H);
+    }
+    internal static void Front(Window w){if(!Activate(w))throw new UserError("Windows houdt het doelvenster op de achtergrond. Gebruik action=view en probeer een benoemde knop.");Check(w,true);}
+    internal static bool OnWindow(Window w,int x,int y)=>GetAncestor(WindowFromPoint(new Point {X=x,Y=y}),2)==w.H;
+    static void Send(INPUT[] keys)
+    {
+        if(SendInput((uint)keys.Length,keys,Marshal.SizeOf<INPUT>())!=keys.Length)
+            throw new UserError("Windows accepteerde niet alle invoer. Controleer het resultaat voor een vervolgactie.");
+    }
+    static void NoModifiers(){if(new[]{0x10,0x11,0x12,0x5B,0x5C}.Any(k=>GetAsyncKeyState(k)<0))throw new UserError("De gebruiker is bezig met het toetsenbord. Gestopt.");}
+    internal static void Click(Window w,int x,int y)
+    {
+        Check(w,true);NoModifiers();
+        if(!OnWindow(w,x,y)||!SetCursorPos(x,y))throw new UserError("Het bedoelde element is afgedekt. Niets aangeklikt.");
+        Thread.Sleep(65);Check(w,true);
+        if(!OnWindow(w,x,y)||!GetCursorPos(out var p)||p.X!=x||p.Y!=y)throw new UserError("De aanwijzer of het venster is verplaatst. Gestopt.");
+        Send([new INPUT{mouse=2},new INPUT{mouse=4}]);
+    }
+    static INPUT Key(int vk,bool up=false)=>new(){type=1,vk=(ushort)vk,flags=up?2u:0u};
+    internal static void Keys(Window w,string keys)
+    {
+        Check(w,true);NoModifiers();
+        int[] codes=Fold(keys).Replace(" ","") switch{
+            "enter" or "return"=>[13],"escape" or "esc"=>[27],"tab"=>[9],"shift+tab"=>[16,9],
+            "up"=>[38],"down"=>[40],"left"=>[37],"right"=>[39],"home"=>[36],"end"=>[35],"pageup"=>[33],"pagedown"=>[34],"space"=>[32],
+            "ctrl+n"=>[17,78],"ctrl+t"=>[17,84],"ctrl+f"=>[17,70],"ctrl+tab"=>[17,9],"ctrl+end"=>[17,35],"ctrl+home"=>[17,36],"ctrl+shift+tab"=>[17,16,9],
+            _=>throw new UserError("Alleen navigatietoetsen, Enter, Escape, Tab, Ctrl+N, Ctrl+T, Ctrl+F of Ctrl+Tab beschikbaar.")};
+        Send(codes.Select(c=>Key(c)).Concat(codes.Reverse().Select(c=>Key(c,true))).ToArray());
+    }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true, EntryPoint="SendMessageTimeoutW")] static extern IntPtr SelectAt(IntPtr h,uint msg,IntPtr wp,IntPtr lp,uint flags,uint timeout,out IntPtr value);
+    internal static void Insert(Window w,AutomationElement edit,string text,bool append)
+    {
+        if(text.Any(c=>c<' '&&c!='\n'&&c!='\r'&&c!='\t'))throw new UserError("Ongeldige besturingstekens in tekst.");
+        text=text.Replace("\r\n","\n").Replace('\r','\n').Replace("\t","    ");
+        // Avoid delayed keyboard packets reaching another window. Only write
+        // directly to a verified RichEdit and keep the edit undoable.
+        if(Matches(w,"notepad") && edit.Current.HasKeyboardFocus && !edit.Current.IsPassword)
+        {
+            var info=new GuiInfo{size=Marshal.SizeOf<GuiInfo>()};
+            var thread=GetWindowThreadProcessId(w.H,out int pid);
+            if(pid==w.Pid && GetGUIThreadInfo(thread,ref info) && info.active==w.H && info.focus!=IntPtr.Zero &&
+               GetAncestor(info.focus,2)==w.H && GetWindowThreadProcessId(info.focus,out int owner)!=0 && owner==pid){
+                var name=new StringBuilder(160);GetClassName(info.focus,name,160);
+                var focused=AutomationElement.FocusedElement;
+                if(name.ToString().StartsWith("RichEdit",StringComparison.OrdinalIgnoreCase) && focused!=null &&
+                    Automation.Compare(focused,edit) && SendMessageTimeout(info.focus,14,IntPtr.Zero,null,2,900,out var len)!=IntPtr.Zero && (len==IntPtr.Zero||append)){
+                    Check(w,true);NoModifiers();
+                    if(!edit.Current.HasKeyboardFocus||edit.Current.IsPassword)throw new UserError("Focus gewijzigd. Geen invoer.");
+                    if(append && SelectAt(info.focus,0xb1,len,len,2,900,out _)==IntPtr.Zero)
+                        throw new UserError("De invoegpositie is niet bevestigd. Niets geschreven.");
+                    if(SendMessageTimeout(info.focus,0xc2,(IntPtr)1,text.Replace("\n","\r\n"),2,2200,out _)==IntPtr.Zero)
+                         throw new UserError("Controleer de inhoud met action=read. Niet opnieuw invoeren.");
+                    return;
+                }
+            }
+        }
+        throw new UserError("Dit tekstveld accepteert geen gerichte invoer. Geen tekst geschreven. Stop hier.");
+    }
+}

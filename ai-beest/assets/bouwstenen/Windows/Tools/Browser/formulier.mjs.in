@@ -1,0 +1,60 @@
+import { chromium } from 'playwright'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import {createHash} from 'node:crypto'
+const {file,field,write,btn,scale=100,width=1000}=JSON.parse(Buffer.from(process.argv[2],'base64url'))
+const root='__WERK_ESC__\\Formulieren', host='https://formulier.invalid/'
+const browser=await chromium.launch({channel:'chrome',headless:true})
+let state={voltooid:false,ingevoerd:false,klikken:0}
+try{
+ const p=await fs.realpath(path.join(root,file))
+ if(path.dirname(p).toLowerCase()!==root.toLowerCase()||!/^[a-z0-9_-]+\.html$/i.test(file)||(await fs.stat(p)).size>500000)throw Error('Alleen een lokaal werkformulier')
+ const html=await fs.readFile(p,'utf8')
+ const ctx=await browser.newContext({viewport:{width,height:780},deviceScaleFactor:scale/100,serviceWorkers:'block',acceptDownloads:true})
+ const page=await ctx.newPage()
+ ctx.setDefaultTimeout(4000)
+ await ctx.route('**/*',r=>r.request().url()===host?r.fulfill({status:200,body:html,contentType:'text/html; charset=utf-8',headers:{'Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; frame-src 'none'; base-uri 'none'"}}):r.abort())
+ await page.goto(host)
+ const fingerprint=async()=>createHash('sha256').update(await page.locator('body').innerText()).digest('hex').slice(0,12)
+ const box=page.getByRole('textbox',{name:field,exact:true})
+ let button=page.getByRole('button',{name:btn,exact:true})
+ const unique=async locator=>{await locator.first().waitFor({state:'visible'});if(await locator.count()!==1)throw Error('Meerdere doelen. Gestopt vóór invoer.')}
+ await unique(box);await unique(button)
+ if(await box.inputValue()!=='')throw Error('Doel is al gevuld')
+ if(!await box.isEditable()||await box.getAttribute('type')==='password')throw Error('Geen toegestaan invoerveld')
+ const first=await box.elementHandle()
+ await box.click()
+ await page.waitForTimeout(100)
+ const check=async()=>{if(page.url()!==host||ctx.pages().length!==1||!await box.evaluate((e,orig)=>e===orig&&document.activeElement===e&&e.isConnected&&e.type!=='password',first))throw Error('Focus gewijzigd. Gestopt.')}
+ await check()
+ for(const ch of write){await check();await box.pressSequentially(ch,{delay:6})}
+ await check()
+ if(await box.inputValue()!==write)throw Error('Invoer komt niet exact overeen.')
+ state.ingevoerd=true
+ state.voor=await fingerprint()
+ if(!await button.count())button=page.getByText(btn,{exact:true})
+ await unique(button);await check()
+ const download=page.waitForEvent('download',{timeout:3500}).catch(()=>null)
+ await button.click({timeout:3500})
+ state.klikken++
+ const output=page.locator('output,[role=status],[role=alert]').filter({hasText:write})
+ const changed=await Promise.race([output.first().waitFor({state:'visible',timeout:3300}).then(()=>true).catch(()=>false),download.then(x=>Boolean(x))])
+ state.na=await fingerprint()
+ if(changed&&await output.count()===1&&await output.isVisible()){
+  state.bevestiging=(await output.innerText()).slice(0,125)
+  state.voltooid=state.voor!==state.na&&state.bevestiging.includes(write)
+ }else if(changed&&await download){
+  const d=await download
+  state.download=d.suggestedFilename()
+  if(!(await d.failure())){
+   const file=await d.path()
+   state.bytes=(await fs.stat(file)).size
+   state.voltooid=state.bytes>0&&state.bytes<4096&&(await fs.readFile(file,'utf-8')).trim()===write
+   state.bevestiging=state.voltooid?'Inhoud download teruggelezen: '+write:'Download niet bevestigd'
+   await d.delete()
+  }
+ }
+ if(!state.voltooid)state.reden='Geen unieke bevestiging na klik. Niet herhalen.'
+}catch(e){state.reden=e.message.split('\n')[0].slice(0,150)}
+finally{await browser.close()}
+console.log(JSON.stringify({...state,file,width,scale}))

@@ -1,0 +1,23 @@
+from lab import *
+def start(v):
+ moeilijk=v['op'].endswith('foto');op=v['op'].removesuffix('foto');bank=op in ('basis','bank')
+ if bank:
+  lib=D/'84/oefenset';files=[lib/f'kaart{i}.png'for i in range(10)];refs=[lib/('foto'if moeilijk else 'scan').__add__(f'{i}.jpg')for i in range(10)]
+ else:
+  lib=M/'Bladmuziek'
+  check(lib.resolve()==lib and lib.is_dir(),'Zet eerst scans in Mediamap/Bladmuziek.')
+  refs=[bron(v['src'],IEXT)]
+  files=sorted(p for p in lib.iterdir() if p.suffix.lower() in IEXT.split() and okfile(p,lib) and p!=refs[0])
+ check(1<=len(files)<=60,'Gebruik 1 tot 60 voorbeeldscans in Mediamap/Bladmuziek.')
+ if not bank:check(all(p.stat().st_size<=24000000 for p in files+refs),'Kies scans tot 24 MB.')
+ inp=dict(files=list(map(str,files+refs)),mode=op,num=len(files),out=str(W/'overeenkomst.json'))
+ with (D/'mus.log').open('wb')as h:
+  p=subprocess.run([D/'stem/Scripts/python.exe','-I','-u',B/'musrun.py'],input=json.dumps(inp).encode(),stdout=h,stderr=h,timeout=430,creationflags=subprocess.CREATE_NO_WINDOW,cwd=B)
+ check(not p.returncode,'De bladherkenning kon niet worden afgerond.')
+ scores=np.array(json.loads((W/'overeenkomst.json').read_text('utf8')))
+ order=np.argsort(-scores)
+ js(W/'ranglijst.json',[[files[int(idx)].name for idx in row[:5]]for row in order])
+ if bank:
+  a=sum(int(r[0]==j)for j,r in enumerate(order));b=sum(int(j in r[:3])for j,r in enumerate(order))
+  return ('MuSViT' if op=='bank' else 'Pixelvergelijking')+f' · {a}/10 eerste keuze goed · {b}/10 in de top drie. Tien lokale oefenbladen met verschuiving, rotatie en lichte vervaging.'+(' Extra zware proef met schaduw en uitsnede.' if moeilijk else '')
+ return 'MuSViT · meest gelijkende bladen in Mediamap/Bladmuziek\n'+'\n'.join(f'{i+1}. '+chr(96)+files[int(j)].name.replace(chr(96),'')+chr(96) for i,j in enumerate(order[0,:3]))+'\nVisuele gelijkenis. Controleer de noten zelf.'

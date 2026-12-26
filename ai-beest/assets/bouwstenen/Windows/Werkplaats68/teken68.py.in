@@ -1,0 +1,96 @@
+from pathlib import Path
+import math,sys,json
+import numpy as np,ezdxf,trimesh as tr
+from PIL import Image,ImageDraw,ImageFont
+import ifcopenshell as ifc, ifcopenshell.geom as geom
+from ifcopenshell.api import project,root,unit,context,aggregate,spatial,feature,geometry
+f=Path(sys.argv[1]);m=json.loads((f/'maten.json').read_text('utf8'))
+w,d,z,b,x,h,p=[m[k]for k in ('w','h','t','wand','deur','deurhoogte','links')]
+a=project.create_file('IFC4')
+def element(c,n):return root.create_entity(a,ifc_class=c,name=n)
+pr=element('IfcProject','Maatplan')
+unit.assign_unit(a)
+ctx=context.add_context(a,context_type='Model')
+body=context.add_context(a,context_type='Model',context_identifier='Body',target_view='MODEL_VIEW',parent=ctx)
+site=element('IfcSite','Locatie')
+house=element('IfcBuilding','Gebouw')
+level=element('IfcBuildingStorey','Begane grond');level.Elevation=0.
+for u,v in [(pr,site),(site,house),(house,level)]:aggregate.assign_object(a,products=[v],relating_object=u)
+def part(name,X,Y,L,T,H,typ='IfcWall',Z=0):
+ ob=element(typ,name)
+ if typ!='IfcOpeningElement':spatial.assign_container(a,products=[ob],relating_structure=level)
+ geom1=geometry.add_wall_representation(a,context=body,length=L/1000,thickness=T/1000,height=H/1000)
+ geometry.assign_representation(a,product=ob,representation=geom1)
+ mat=np.eye(4);mat[:3,3]=np.array([X,Y,Z])/1000
+ geometry.edit_object_placement(a,product=ob,matrix=mat)
+ return ob
+front=part('Voorwand',0,0,w,b,z)
+part('Achterwand',0,d-b,w,b,z)
+part('Links',0,b,b,d-2*b,z)
+part('Rechts',w-b,b,b,d-2*b,z)
+opening=part('Vrije deuropening',p,-5,x,b+10,h,'IfcOpeningElement')
+feature.add_feature(a,feature=opening,element=front)
+part('Vloer',0,0,w,d,100,'IfcSlab',-100)
+a.write(str(f/'ruimte.ifc'))
+a=ifc.open(str(f/'ruimte.ifc'))
+setting=geom.settings();setting.set('use-world-coords',True)
+def points(e):
+ shape=geom.create_shape(setting,e)
+ return np.asarray(shape.geometry.verts).reshape(-1,3)*1000
+walls=a.by_type('IfcWall');assert len(walls)==4
+allv=np.concatenate([points(o) for o in walls])
+p0=points(a.by_type('IfcOpeningElement')[0]);gap=float(np.ptp(p0[:,0]))
+fr=points(next(o for o in walls if o.Name=='Voorwand'))
+assert all(np.any(np.isclose(fr[:,0],i,atol=.001)) for i in [p,p+x])
+assert np.allclose(np.ptp(allv,axis=0),[w,d,z],atol=.001) and abs(gap-x)<.001
+rect=[(0,0,p,b),(p+x,0,w-p-x,b),(0,b,b,d-2*b),(w-b,b,b,d-2*b),(0,d-b,w,b)]
+doc=ezdxf.new('R2010',units=4);ms=doc.modelspace()
+for l,c in [('WAND',7),('DEUR',4),('MAAT',2)]:doc.layers.add(l,color=c)
+for X,Y,L,T in rect:ms.add_lwpolyline([(X,Y),(X+L,Y),(X+L,Y+T),(X,Y+T)],close=True,dxfattribs={'layer':'WAND'})
+ms.add_line((p,b),(p,b+x),dxfattribs={'layer':'DEUR'});ms.add_arc((p,b),x,0,90,dxfattribs={'layer':'DEUR'})
+for X,Y,txt in [(w/2,d+150,'%g mm'%w),(-475,d/2,'%g'%d),(p+x/2,-180,'%g mm'%x),(w/2,d/2,'%g m2'%m['netto_m2'])]:
+ ms.add_text(txt,height=min(w,d)/44,dxfattribs={'layer':'MAAT'}).set_placement((X,Y),align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+doc.saveas(f/'plattegrond.dxf')
+dd=ezdxf.readfile(f/'plattegrond.dxf');assert not dd.audit().has_errors and dd.units==4
+su=dd.modelspace().query('LWPOLYLINE')
+coords=np.array([v[:2]for e in su for v in e]);assert np.allclose(coords.ptp(axis=0) if hasattr(coords,'ptp')else np.ptp(coords,axis=0),[w,d])
+assert abs(min(v[0]for v in su[1])-max(v[0]for v in su[0])-x)<1e-5
+bl=[]
+for X,Y,L,T,Z,H in [(X,Y,L,T,0,z)for X,Y,L,T in rect]+[(p,0,x,b,h,z-h),(0,0,w,d,-100,100)]:
+ mesh=tr.creation.box([L/1000,T/1000,H/1000]);mesh.apply_translation([(X+L/2)/1000,(Y+T/2)/1000,(Z+H/2)/1000])
+ mesh.visual.face_colors=[224,233,228,255]if Z>=0 else [178,136,82,255]
+ bl.append(mesh)
+combined=tr.util.concatenate(bl)
+combined.export(f/'ruimte.dae')
+dae=f/'ruimte.dae'
+dae.write_text(dae.read_text('utf8').replace('<up_axis>Y_UP</up_axis>','<unit name="meter" meter="1"/><up_axis>Z_UP</up_axis>'),'utf8')
+import collada
+ca=collada.Collada(str(f/'ruimte.dae'));assert ca.geometries and ca.assetInfo.upaxis=='Z_UP' and ca.assetInfo.unitmeter==1.
+assert np.allclose(np.ptp(np.concatenate([g.primitives[0].vertex for g in ca.geometries]),axis=0),[w/1000,d/1000,(z+100)/1000],atol=.00005)
+combined.apply_transform(tr.transformations.rotation_matrix(-math.pi/2,[1,0,0]));combined.export(f/'ruimte.glb')
+assert np.allclose(tr.load(f/'ruimte.glb',force='mesh').extents,[w/1000,(z+100)/1000,d/1000],atol=.001)
+im=Image.new('RGB',(1400,1030),'#faf9f2');dr=ImageDraw.Draw(im)
+def text(X,Y,t,n=26,c='#193747',a='mm'):
+ dr.text((X,Y),t,fill=c,font=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',n),anchor=a)
+s=min(1050/w,660/d);ox=700-w*s/2;oy=528+d*s/2
+def pix(X,Y):return (ox+s*X,oy-s*Y)
+def line(a,b,c='#547c79',n=2):dr.line([pix(*a),pix(*b)],fill=c,width=n)
+text(60,53,'WERKPLAATS     /     PLATTEGROND',27,'#0c6861','lm')
+text(1340,53,'Buitenmaten in mm',23,'#0c6861','rm')
+dr.line((60,96,1340,96),'#aec2b8',2)
+dr.rectangle([pix(0,d),pix(w,0)],fill='#edf3eb')
+for X,Y,L,T in rect:dr.rectangle([pix(X,Y+T),pix(X+L,Y)],fill='#193747')
+line((p,b),(p,b+x),'#bd5a25',5)
+dr.arc([pix(p-x,b+x),pix(p+x,b-x)],270,360,fill='#bd5a25',width=3)
+text(700,505,'%g m²'%m['netto_m2'],49)
+text(700,555,'Netto vloeroppervlak',23)
+text(700,oy-d*s-46,'%g mm'%w)
+text(ox-80,528,'%g mm'%d)
+text(700,oy+42,'Deuropening   %g mm'%x,24,'#a04c1c')
+for Y in (0,d):line((-28/s,Y),(-6/s,Y))
+line((-18/s,0),(-18/s,d))
+for X in (0,w):line((X,d+6/s),(X,d+28/s))
+line((0,d+18/s),(w,d+18/s))
+text(700,974,'Wand  %g mm      ·      Hoogte  %g mm      ·      Binnenwerks  %g × %g mm'%(b,z,w-2*b,d-2*b),24)
+im.save(f/'voorbeeld.png')
+(f/'metingen.json').write_text(json.dumps(dict(ifc_mm=np.ptp(allv,axis=0).tolist(),deur_mm=gap,hoogte_mm=float(np.ptp(p0[:,2])),dxf_mm=np.ptp(coords,axis=0).tolist(),wanden=len(walls),schema=a.schema,ifcopenshell=ifc.version),indent=2),'utf8')

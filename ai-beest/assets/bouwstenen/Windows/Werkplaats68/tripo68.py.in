@@ -1,0 +1,82 @@
+from pathlib import Path
+import math,sys,time,json
+def viafoto(v,folder):
+ import taken
+ from bouwen import exe,CP,B,OUT,load
+ from vorm68 import licht
+ im=taken.picture(v)
+ if im.getchannel('A').getextrema()[0]>80:
+  name=taken.ben(v)['file']
+  from PIL import Image
+  im=Image.open(OUT/name).convert('RGBA')
+ im.thumbnail((1800,1800))
+ im.save(folder/'uitsnede.png')
+ exe([CP,'-I',B/'tripo68.py',folder],'TripoSR',170)
+ stats=load(folder/'vormcontrole.json')
+ r=licht(folder)
+ return '**TripoSR** · '+str(stats['driehoeken'])+' driehoeken · '+str(stats['tijd'])+' s op CPU. '+('Staand object uitgelijnd. 'if stats.get('rechtgezet_graden')else '')+r+'\n\nDe ZIP bevat de geschatte 3D-vorm in GLB en een Blender-scène. De achterzijde, schaal en details zijn geschat. Gebruik dit als beeldobject.'
+def recon(f):
+ import numpy as np,onnxruntime as ort,trimesh as tr
+ from skimage.measure import marching_cubes
+ from PIL import Image
+ tick=time.monotonic()
+ im=Image.open(f/'uitsnede.png').convert('RGBA')
+ mask=im.getchannel('A').point(lambda x:255 if x>65 else 0)
+ box=mask.getbbox();assert box,'lege foto'
+ im=im.crop(box);dim=int(max(im.size)/.85)
+ square=Image.new('RGBA',(dim,dim))
+ square.paste(im,((dim-im.width)//2,(dim-im.height)//2))
+ a=np.asarray(square.resize((512,512),Image.Resampling.LANCZOS),dtype=np.float32)/255
+ inp=(a[:,:,:3]*a[:,:,3:]+0.5*(1-a[:,:,3:])).transpose(2,0,1)[None]
+ opt=ort.SessionOptions();opt.intra_op_num_threads=7;opt.inter_op_num_threads=1
+ def model(n):return ort.InferenceSession('__MODELLEN__/Werkplaats68/installatie/'+n+'.onnx',sess_options=opt,providers=['CPUExecutionProvider'])
+ net=model('triplane_q8')
+ planes=net.run(None,{'image':inp})[0][0].transpose(0,2,3,1).copy()
+ del net
+ dec=model('decoder')
+ def sample(pts):
+  pp=(pts+1)*32-.5
+  idx=np.floor(pp).astype('int32');w=pp-idx.astype('float32')
+  out=[]
+  for p,(i,j) in zip(planes,[(0,1),(0,2),(1,2)]):
+   y=idx[:,j];x=idx[:,i];u=w[:,i:i+1];v=w[:,j:j+1]
+   a=np.zeros((len(x),40),np.float32)
+   for step,wx in [(0,1-u),(1,u)]:
+    xx=x+step
+    for s,wy in [(0,1-v),(1,v)]:
+     yy=y+s
+     a+=p[yy.clip(0,63),xx.clip(0,63)]*(wx*wy*((xx>=0)&(xx<64)&(yy>=0)&(yy<64))[:,None])
+   out.append(a)
+  return dec.run(None,{'features':np.concatenate(out,axis=1)})
+ n=112;xx=np.linspace(-1,1,n,dtype=np.float32)
+ pts=np.stack(np.meshgrid(xx,xx,xx,indexing='ij'),axis=-1).reshape(-1,3)
+ a=np.concatenate([sample(pts[i:i+32768])[0]for i in range(0,len(pts),32768)]).reshape(n,n,n)
+ assert np.isfinite(a).all()and a.max()>4
+ level=25 if a.max()>35 else float(a.max())*.6
+ a[[0,-1],:,:]=0;a[:,[0,-1],:]=0;a[:,:,[0,-1]]=0
+ v,fa,no,val=marching_cubes(a,level=level,allow_degenerate=False)
+ v=v/(n-1)*2-1
+ col=np.concatenate([sample(v[i:i+32768])[1]for i in range(0,len(v),32768)])
+ shape=tr.Trimesh(v,fa,vertex_colors=(col.clip(0,1)*255).astype('uint8'),process=True)
+ parts=shape.split(only_watertight=False)
+ largest=max(len(part.faces) for part in parts)
+ shape=tr.util.concatenate([o for o in parts if len(o.faces)>=max(40,largest*.012)])
+ if shape.volume<0:shape.invert()
+ assert len(shape.faces)>500 and np.isfinite(shape.vertices).all()
+ shape.apply_translation(-shape.bounds.mean(axis=0))
+ shape.apply_scale(1/shape.extents.max())
+ shape.apply_transform(tr.transformations.rotation_matrix(-math.pi/2,[1,0,0]))
+ tr.smoothing.filter_taubin(shape,lamb=.51,nu=.53,iterations=12)
+ corrected=0
+ if im.height>1.3*im.width:
+  w,axes=np.linalg.eigh(np.cov(shape.vertices.T));up=axes[:,-1];up=up*np.sign(up[1])
+  if w[-1]>2.0*w[-2] and up[1]>.8:
+   corrected=round(math.degrees(math.acos(up[1])),1)
+   shape.apply_transform(tr.geometry.align_vectors(up,[0,1,0]))
+ shape.apply_translation(-shape.bounds.mean(axis=0))
+ shape.apply_scale(1/shape.extents.max())
+ shape.export(f/'foto.glb')
+ r=tr.load(f/'foto.glb',force='mesh')
+ assert len(r.faces)==len(shape.faces) and min(r.extents)>.015
+ (f/'vormcontrole.json').write_text(json.dumps(dict(bron='cgb/triposr-onnx-webgpu · TripoSR INT8',apparaat='ONNX Runtime CPU',grid=n,rechtgezet_graden=corrected,drempel=level,driehoeken=int(len(r.faces)),tijd=round(time.monotonic()-tick,2),afmetingen_relatief=r.extents.tolist(),gesloten=bool(r.is_watertight)),indent=2),'utf8')
+if __name__=='__main__':recon(Path(sys.argv[1]))

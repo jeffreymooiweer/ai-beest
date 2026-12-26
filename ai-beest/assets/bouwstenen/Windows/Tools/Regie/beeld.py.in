@@ -1,0 +1,67 @@
+from regie import *
+def readpng(v):
+ name=v.get('file','')
+ check(re.fullmatch(r'[\w -]{1,60}\.png',name,re.I),'Gebruik een PNG in Grafieken.')
+ f=safe(ROOT/'Grafieken'/name)
+ check(f.is_file()and f.stat().st_size<=10000000,'Geen kleine afbeelding in Grafieken.')
+ sig=digest(f.read_bytes())
+ def ocr(*box):return json.loads(run([APP/'Ocr'/'Lees.exe',f,*box],timeout=13).stdout)
+ all=ocr();words=all['words'];w=all['w'];h=all['h']
+ check(2<=len(words)<800,'Geen duidelijke woorden gevonden.')
+ def isnum(t):return bool(re.fullmatch(r'[0-9]{1,7}',t[0]))
+ def alpha(t):return bool(re.fullmatch(r'[A-Za-zÀ-ÿ0-9_-]{1,35}',t[0]))and not isnum(t)
+ def extract(items):
+  found={}
+  for k,x,y,ww,hh in items:
+   if not v['column'] or k.lower()!=v['column'].lower():continue
+   other=[t for t in items if abs(t[2]-y)<hh*.8 and t[1]!=x and alpha(t)]
+   if len(other)<1:continue
+   # Table columns may be centre-aligned or right-aligned.
+   rows=[r for r in items if r[2]>y+hh*.8 and isnum(r) and min(abs(r[1]-x),abs(r[1]+r[3]/2-x-ww/2))<max(ww*.6,40)]
+   if len(rows)<2:continue
+   for num in rows:
+    ids=[u for u in items if alpha(u)and u[1]<num[1]and abs(u[2]-num[2])<max(14,num[4]*.55)]
+    if not ids:continue
+    k=min(ids,key=lambda u:u[1])[0]
+    check(k not in found,'Dubbel rijlabel.')
+    found[k]=num
+  return found
+ values=extract(words);kind='tabel'
+ if not values:
+  kind='grafiek'
+  check(not v['column'] or any(t[0].lower()==v['column'].lower() for t in words),'Kolom niet gevonden.')
+  # Labels op dezelfde horizontale lijn, waarden direct daarboven.
+  lines=[[t for t in words if alpha(t)and abs(t[2]-a[2])<max(a[4]*.4,10)]for a in words if alpha(a) and a[2]>h*.48]
+  labels=max(lines,key=len,default=[])
+  for lab in labels:
+   row=[t for t in words if isnum(t)and not any(u[0].lower()in ('week','jaar','maand','nr','versie','datum','kwartaal')and abs(t[2]-u[2])<t[4]*.6 and 0<t[1]-u[1]<u[3]*1.8 for u in words)and t[2]<lab[2]and abs(t[1]-lab[1])<max(30,lab[3]*.47)]
+   if not row:
+    dx=int(min(abs(t[1]-lab[1]) for t in labels if t!=lab)*.38) if len(labels)>1 else 85
+    x=max(0,lab[1]-dx);y=int(h*.19)
+    region=ocr(x,y,min(w-x,2*dx),lab[2]-y-lab[4])
+    row=[[a,x+b,y+c,d,e]for a,b,c,d,e in region['words'] if a.isdigit()and abs(x+b-lab[1])<dx*.55]
+   if not row:continue
+   check(lab[0]not in values and len(row)==1,'Dubbelzinnige kolom.')
+   values[lab[0]]=row[0]
+  check(len(labels)==len(values),'Waarde bij een kolom ontbreekt.')
+ check(2<=len(values)<=50,'Kolom of waarden onduidelijk.')
+ # Independent reading of the relevant number area before reporting.
+ vals={k:int(t[0])for k,t in values.items()}
+ code=v['op'];label=v.get('label','')
+ if code=='label':
+  keys=[k for k in values if k.casefold()==label.casefold()]
+  check(len(keys)==1,'Label ontbreekt of niet uniek.')
+  result=vals[keys[0]]
+ elif code in ('verschil','maximum','minimum'):
+  keys=[min(vals,key=vals.get),max(vals,key=vals.get)]
+  result={'verschil':max(vals.values())-min(vals.values()),'maximum':max(vals.values()),'minimum':min(vals.values())}[code]
+ elif code=='som':keys=list(vals);result=sum(vals.values())
+ else:raise ValueError('Onbekende rekenregel.')
+ check(digest(f.read_bytes())==sig,'Bron gewijzigd.')
+ for l in set(keys)if len(keys)<=3 else []:
+  t,x,y,a,b=values[l]
+  left=max(0,x-a//2-20);top=max(0,y-b//2-19)
+  extra=ocr(left,top,min(a+40,w-left),min(b+38,h-top))
+  check(not extra['words']or ''.join(z[0]for z in extra['words']if isnum(z)) in ('',t),'Tweede OCR wijkt af.')
+ return dict(uitkomst=result,labels=vals,kolom=v['column'],soort=kind,bron=name,versie=sig[:16])
+actions={'leesgrafiek':readpng}

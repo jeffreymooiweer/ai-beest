@@ -1,0 +1,76 @@
+from regie import *
+from beeld import readpng
+import msvcrt
+def runchain(v):
+ name=v.get('naam','').lower()
+ check(re.fullmatch('[a-z][a-z0-9_-]{2,44}',name)and name not in {'aux','con','nul','prn','lpt1','com1'},'Geef een herkenbare naam voor de werkreeks.')
+ base=directory('Uitvoer/Werkreeksen')
+ folder=safe(base/name);folder.mkdir(exist_ok=True)
+ def sub(n):return safe(folder/n)
+ def get(k):
+  p=sub(k+'.json')
+  if not p.exists():return None
+  check(p.stat().st_size<12000,'Ongeldig controlepunt.')
+  return json.loads(p.read_text(encoding='utf-8'))
+ def put(k,z):
+  p=sub(k+'.json')
+  tmp=sub(str(uuid.uuid4())+'.tmp')
+  with tmp.open('x',encoding='utf-8')as f:
+   json.dump(z,f,ensure_ascii=False);f.flush();os.fsync(f.fileno())
+  tmp.rename(p)
+ with sub('werk.lock').open('a+b')as lock:
+  lock.seek(0)
+  try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+  except OSError:raise ValueError('Deze reeks is al actief.')
+  plan=get('opdracht')
+  if v.get('plan'):
+   if plan:check(plan['invoer']==v['plan'],'Die naam heeft al een ander doel. Gebruik een andere naam.')
+   else:
+    plan={'invoer':v['plan'],'ref':uuid.uuid4().hex[:16],'doel':'Lokale PNG controleren en Excel plus controlegegevens opleveren.'}
+    put('opdracht',plan)
+  check(plan,'Geen bestaand controlepunt voor deze naam.')
+  p=plan['invoer'];meting=get('meting')
+  fn=sub('meting.xlsx');proof=get('controle')
+  check(not proof or fn.exists(),'De vastgelegde uitvoer is verdwenen. Controle nodig.')
+  if v.get('status')and not meting:return dict(stap='ingepland',ref=plan['ref'])
+  # Lees bij elke hervatting de echte bron opnieuw.
+  if meting:
+   source=safe(ROOT/'Grafieken'/p['file'])
+   check(source.parent==ROOT/'Grafieken'and source.stat().st_size<=10000000 and digest(source.read_bytes())[:16]==meting['versie'],'De grafiek is veranderd. Stop voor een nieuwe opdracht.')
+  else:
+   meting=readpng(p);put('meting',meting)
+  out=dict(stap='gemeten',ref=plan['ref'],getal=meting['uitkomst'],versie=meting['versie'],bron=meting['bron'])
+  if not fn.exists()and (v.get('status')or v.get('meet')):return out
+  from openpyxl import Workbook,load_workbook
+  rows=[['Bron',meting['bron']],['Versie',meting['versie']],['Opdracht',plan['ref']],['Bewerking',p['op']],['Uitkomst',meting['uitkomst']],['Label',meting['kolom']or 'Aantal']]+[[k,val]for k,val in meting['labels'].items()]
+  def verify(file):
+   book=load_workbook(file,read_only=True,data_only=False)
+   try:vals=[list(row)for row in book.active.values]
+   finally:book.close()
+   check(vals==rows,'Bestaande uitvoer wijkt af. Geen overschrijving.')
+   v=[z[1]for z in vals[6:]]
+   check({'verschil':max(v)-min(v),'minimum':min(v),'maximum':max(v),'som':sum(v)}[p['op']]==vals[4][1],'Narekening klopt niet.')
+   return digest(file.read_bytes())
+  exists=fn.exists()
+  if not exists:
+   book=Workbook();sheet=book.active;sheet.title='Meting'
+   from openpyxl.styles import Font,PatternFill
+   for i,row in enumerate(rows,1):
+    sheet.append(row)
+    for cell in sheet[i]:
+     cell.font=Font(name='Calibri',size=12,bold=i in (1,5,6),color='FFFFFF'if i in (1,5,6)else '193944')
+     cell.fill=PatternFill('solid',fgColor='15645E'if i in (1,5,6)else 'ECF5F1'if i%2==0 else 'FFFFFF')
+    sheet.row_dimensions[i].height=22
+   sheet.column_dimensions['A'].width=25;sheet.column_dimensions['B'].width=46;sheet.freeze_panes='B7'
+   tmp=sub(str(uuid.uuid4())+'.xlsx');book.save(tmp);book.close();verify(tmp);tmp.rename(fn)
+  sha=verify(fn)
+  if proof:check(proof['sha']==sha and proof['ref']==plan['ref'],'Onverwacht gewijzigde uitvoer.')
+  elif not v.get('status'):put('controle',dict(ref=plan['ref'],bron=meting['versie'],sha=sha,regels=len(rows),tijd=time.time()))
+  return {**out,'stap':'gecontroleerd','pad':str(fn),'regels':len(rows),'sha':sha[:16],'bestaand':exists}
+actions={'keten':runchain}
+def readweb(v):
+ urls=v.get('links')
+ check(isinstance(urls,list)and 1<=len(urls)<=3 and all(re.fullmatch(r'https://[A-Za-z0-9./_~-]{4,320}',u)for u in urls),'Alleen openbare HTTPS-pagina’s zonder parameters.')
+ matches=js('webplus.mjs','lezen',*urls,timeout=42)
+ return [dict(titel=s['titel'][:135],url=s['url'][:330],passage=s['tekst'][:1100])for s in matches]
+actions['webbron']=readweb

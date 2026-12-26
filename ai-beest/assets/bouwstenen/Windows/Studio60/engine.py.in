@@ -1,0 +1,27 @@
+from pathlib import Path
+import subprocess as sp,sys,time,os,wave
+D=Path('__MODELLEN__/Studio60')
+EX=Path('__APP__/Studio60/audio/audiocpp_cli.exe')
+def cmd(n,dst,tmp,sec=12,style='',lyrics='',seed=81209,src=None,role='drums',lang='nl',backend='vulkan'):
+ if n==57:backend='cpu'
+ opts=lambda d,k='--request-option':[t for a,b in d.items() for t in (k,str(a)+'='+str(b))]
+ s=lambda d:opts(d,'--session-option')
+ def base(fam,m,task='gen'):
+  return [EX,'--family',fam,'--task',task,'--model',D/m,'--backend',backend,'--threads',8,'--seed',seed,'--log']
+ def ace(stop=False):
+  o={'duration_sec':sec}
+  if lyrics:o.update(lyrics=lyrics,language=lang)
+  if stop:o['stop_after']='semantic'
+  return base('ace_music','53/ace-music-v1-flash-q8_0.gguf')+['--text',style]+opts(o)+(['--out-dir',tmp/'plan'] if stop else ['--out',dst])
+ def yue(plan=False):
+  o={'style':style,'cot':'off','num_inference_steps':8}
+  if plan:o['semantic_codes_file']=tmp/'plan/semantic.json'
+  else:o.update(semantic_min_tokens=int(sec*25),semantic_max_tokens=int(sec*25))
+  return base('yue2','54')+s({'yue2.model_gguf':'yue2-3b-q8_0.gguf','yue2.vae_gguf':'yue2-vae-f16.gguf'})+['--text',lyrics or '[instrumental]']+opts(o)+['--out',dst]
+ if n==53:return [ace()]
+ if n==54:return [yue()]
+ if n==55:return [ace(True),yue(True)]
+ if n==56:return [base('magenta_realtime_3','56/magenta-rt3-base-q8_0.gguf')+['--audio',src,'--text',style,'--request-option','target_role='+role,'--out',dst]]
+ if n==57:return [base('deformer','57/deformer-s-f16.gguf','sep')+['--audio',src,'--out-dir',dst]]
+ if n==60:return [base('auk','AuK')+s({'auk.variant':'flash','auk.model_gguf':'auk-flash-q8_0.gguf','auk.qwen_gguf':'qwen2.5-omni-3b-q8_0.gguf'})+['--audio',src,'--text','Remove the background noise and make the voice cleaner. Preserve the words and timing.','--out',dst]]
+ raise ValueError('Onbekende taak.')

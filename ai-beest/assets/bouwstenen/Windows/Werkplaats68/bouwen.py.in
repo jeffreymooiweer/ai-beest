@@ -1,0 +1,143 @@
+from werk68 import *
+from maten import *
+P=OUT/'Werkplaats'
+def bouwen(v):
+ sess=v.get('sessie','')
+ f=(B/('aanvullen-'+sess+'.json')) if re.fullmatch('[a-f0-9]{32}',sess) else None
+ try:
+  if v['soort']=='aanvulling':
+   check(f and f.is_file()and time.time()-f.stat().st_mtime<3600,'Ik vind geen recente vraag over een maat in dit gesprek. Vermeld het onderdeel en de maten.')
+   base=load(f)
+   check(base['nr'] in (62,63,67,68)and base['soort'] in ('plaat','flens','beugel','bakje','kamer','bank'),'Begin een nieuw ontwerp.')
+   base['text']=base['text'].rstrip('.!?')+', '+v['text']
+   check(len(base['text'])<1400,'Begin met een korte nieuwe opdracht.')
+   v=base
+  if v['nr']==62:r=dict(text=samenvatting(plaat(v['text'],v['soort']))+'\n\nGeometrische controle geslaagd. Controleer materiaal en toleranties apart.')
+  else:r=ontwerp(v)
+  if f and f.is_file()and v.get('soort')!='hervat':f.unlink()
+  return r
+ except ValueError as e:
+  if f and v.get('nr')in (62,63,67,68)and v.get('soort')in ('plaat','flens','beugel','bakje','kamer','bank') and '?' in str(e):
+   save(f,{k:v[k]for k in ('nr','soort','text')})
+  return dict(text='**Controle nodig** · '+str(e)[:370])
+ except Exception as e:
+  f=B/'laatste-fout.log';f.write_text(traceback.format_exc(),'utf8')
+  return dict(text='**Controle nodig** · De bewerking is gestopt ('+type(e).__name__+'). Er is geen gevalideerde export. Controleer het lokale werkplaatslog.')
+
+import subprocess as sp
+FC=D/'free/FreeCAD_26.3-Windows-x86_64/bin/python.exe'
+CP=D/'cadvenv/Scripts/python.exe'
+BL=D/'blender/blender-5.2.6-windows-x64/blender.exe'
+GD=D/'godot/Godot_v4.8-stable_win64_console.exe'
+def exe(args,f,sec=150):
+ p=sp.run(list(map(str,args)),cwd=B,stdin=sp.DEVNULL,stderr=sp.STDOUT,stdout=sp.PIPE,timeout=sec,env={**os.environ,'PYTHONUTF8':'1','PYTHONNOUSERSITE':'1'},creationflags=sp.CREATE_NO_WINDOW)
+ if p.returncode:
+  (B/('fout-'+f+'.log')).write_bytes(p.stdout[-6500:])
+  raise ValueError(f+' is gestopt. Er is geen goedgekeurd pakket. Zie het lokale logboek.')
+ return p.stdout.decode('utf8','replace')
+def save(p,z):p.write_text(json.dumps(z,ensure_ascii=False,indent=2),'utf8')
+def load(p):return json.loads(p.read_text('utf8'))
+def hash68(p):
+ with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def maakcad(folder):
+ exe([FC,'-I',B/'cad68.py',folder],'FreeCAD')
+ exe([CP,'-I',B/'keur68.py',folder],'MAC')
+ check((folder/'mac-controle.json').exists(),'De STEP-controle ontbreekt.')
+def printplaat(m,folder):
+ from PIL import Image,ImageDraw,ImageFont
+ a=Image.new('RGB',(1250,880),'#0c2836');dr=ImageDraw.Draw(a)
+ def txt(x,y,text,n=24,c='#eefcf8',anchor='mm'):
+  dr.text((x,y),text,fill=c,font=ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf',n),anchor=anchor)
+ w,h,t,d=[m[x]for x in 'whtd']
+ s=min(950/w,520/h);x=625-w*s/2;y=420-h*s/2
+ txt(55,51,'WERKPLAATS     /     '+m['soort'].upper()+'     ·     MM',24,'#8fe7ce','lm')
+ txt(1190,51,'FreeCAD   +   MAC',23,'#8fe7ce','rm')
+ for i in [x,x+w*s]:dr.line((i,y-32,i,y-5),'#d0ede8',2)
+ dr.line((x,y-22,x+w*s,y-22),'#d0ede8',2)
+ txt(625,y-49,'%g mm'%w)
+ txt(x-65,420,'%g'%h)
+ (dr.ellipse if m['soort']=='flens' else dr.rectangle)((x,y,x+w*s,y+h*s),fill='#177674',outline='#8aecd5',width=3)
+ for u,v in m['p']:
+  i=x+s*u;j=y+s*(h-v);r=s*d/2
+  dr.ellipse((i-r,j-r,i+r,j+r),fill='#0c2836',outline='#bcefe1',width=2)
+  dr.line((i-r-5,j,i+r+5,j),'#b2d8e6');dr.line((i,j-r-5,i,j+r+5),'#b2d8e6')
+ txt(625,753,'%g × %g × %g mm     /     %s × Ø%g mm     /     %g mm vrije rand'%(w,h,t,len(m['p']),d,m['rand']),30)
+ txt(625,811,'STEP heropend    ·    gatposities en volume gecontroleerd    ·    controleer passing vóór productie',21,'#b4d1cd')
+ a.save(folder/'voorbeeld.png')
+def reply(code,memo):
+ f=OUT/('Werkplaats-'+code+'.zip');im=OUT/('Ontwerp-'+code+'.png')
+ check(all(p.resolve()==p and p.is_file() for p in (f,im)),'Kan het bestaande pakket niet vinden.')
+ check(hash68(f)==memo['sha'] and hash68(im)==memo['pic'],'Er is een bestand gewijzigd. Het origineel is niet verstuurd.')
+ return dict(**fileinfo(im,memo['text']),pakket=f.name,pakketsha=memo['sha'])
+def afronden(folder,text,m,code):
+ from PIL import Image
+ with Image.open(folder/'voorbeeld.png')as a:
+  check(a.width>=400 and a.height>=250 and any(y-x>25 for x,y in a.convert('RGB').getextrema()),'Het voorbeeld bevat geen bruikbaar beeld.')
+  a.verify()if a.fp else None
+ candidates=[f for f in folder.rglob('*') if f.is_file()and f.suffix.lower() in {'.png','.txt','.md','.svg','.dxf','.step','.stl','.glb','.json','.fcstd','.csv','.ifc','.dae','.godot','.gd','.tscn','.blend','.obj','.mtl','.jpg','.webp','.cfg','.tres'} and '.godot' not in f.relative_to(folder).parts]
+ check(all(f.resolve()==f and f.is_relative_to(folder)for f in candidates),'Onverwachte map.')
+ save(folder/'controle.json',dict(versie=68,code=code,sha256={p.relative_to(folder).as_posix():hash68(p)for p in candidates}))
+ f=OUT/('Werkplaats-'+code+'.zip');im=OUT/('Ontwerp-'+code+'.png')
+ with zipfile.ZipFile(f,'x',zipfile.ZIP_DEFLATED,compresslevel=5)as z:
+  for p in candidates+[folder/'controle.json']:z.write(p,p.relative_to(folder).as_posix())
+ with zipfile.ZipFile(f)as z:check(z.testzip() is None,'Fout bij de pakketcontrole.')
+ check(f.stat().st_size<32*1024*1024,'Pakket groter dan 32 MB. Controleer het project op de pc.')
+ shutil.copyfile(folder/'voorbeeld.png',im)
+ memo={'text':text,'sha':hash68(f),'pic':hash68(im)}
+ save(B/('project-'+code+'.json'),memo)
+ return reply(code,memo)
+def ontwerp(v):
+ k=v['soort'];q=v.get('text','');n=v['nr']
+ hervat=None
+ if k=='hervat':
+  code=v['code'];check(re.fullmatch('[a-f0-9]{16}',code),'Controleer de projectcode.')
+  f=B/('project-'+code+'.json')
+  if f.is_file():
+   memo=load(f);memo['text']='**Opnieuw gecontroleerd** · '+memo['text']
+   return reply(code,memo)
+  saved=B/('pauze-'+code+'.json')
+  check(saved.is_file(),'Deze projectcode is onbekend.')
+  hervat=load(saved)
+  m=hervat['maten'];m['pauze']=False
+  check(m['soort']=='bank','Dit project kan niet worden hervat.')
+  oldfolder=P/code
+  check(oldfolder.resolve()==oldfolder,'Onverwachte map bij hervatten.')
+  v=dict(nr=68,soort='bank')
+ elif n==63 and k in ('beugel','bakje'):m=profiel(q,k)
+ elif n==63:m=plaat(q,k)
+ else:
+  from vorm68 import specificatie
+  m=specificatie(v)
+ check(P.resolve()==P and OUT.resolve()==OUT,'Controleer de lokale werkmap.')
+ P.mkdir(exist_ok=True)
+ code=uuid.uuid4().hex[:16];folder=P/code;folder.mkdir()
+ save(folder/'maten.json',m)
+ if n==68:
+  if hervat:
+   for name,digest in hervat['bestanden'].items():
+    org=oldfolder/name
+    check(org.is_relative_to(oldfolder) and org.resolve()==org and org.is_file()and hash68(org)==digest,'Een eerder onderdeel is gewijzigd. Start opnieuw met je oorspronkelijke opdracht.')
+    (folder/name).parent.mkdir(exist_ok=True)
+    shutil.copyfile(org,folder/name)
+  if not (folder/'mac-controle.json').exists()or not (folder/'Onderdelen').is_dir():maakcad(folder)
+  checkpoint=dict(maten=m,bestanden={f.relative_to(folder).as_posix():hash68(f) for f in folder.rglob('*') if f.suffix.lower() in ['.step','.fcstd','.stl','.json']and f.name!='maten.json'})
+  save(B/('pauze-'+code+'.json'),checkpoint)
+  from bank68 import maakbank
+  try:text=maakbank(folder,m)
+  except Exception as e:
+   (B/'bank-fout.log').write_text(traceback.format_exc(),'utf8')
+   return dict(text='**Onderbroken** · CAD is gecontroleerd. De volgende stap is gestopt. Probeer “Hervat werkplaats '+code+'”.')
+  if text is None:return dict(text='**Gepauzeerd** · Het CAD-model en de zaaglijst zijn aangemaakt. Ga ook in een nieuwe chat door met “Hervat werkplaats '+code+'”.')
+  if hervat:text='Hervat uit de gecontroleerde CAD-bestanden. '+text
+  return afronden(folder,text,m,code)
+ if n==63 and k in ('beugel','bakje'):
+  from vorm68 import licht
+  maakcad(folder)
+  text='**'+k.capitalize()+'** · %g × %g × %g mm · dikte %g mm. '%(m['w'],m['h'],m['t'],m['wand'])+licht(folder)+'\n\nControle via STEP en MAC. Bron, vorm en bovenaanzicht in de ZIP. Controleer passing en sterkte.'
+ elif n==63:
+  maakcad(folder);printplaat(m,folder)
+  text=samenvatting(m)+'\n\nFreeCAD en MAC hebben de STEP heropend. ZIP met bewerkbaar FCStd, STEP, STL, GLB, DXF en meetrapport. Controleer passing en sterkte vóór gebruik.'
+ else:
+  from vorm68 import realiseer
+  text=realiseer(v,m,folder)
+ return afronden(folder,text,m,code)

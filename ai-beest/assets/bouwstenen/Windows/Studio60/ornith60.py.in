@@ -1,0 +1,33 @@
+from pathlib import Path
+import socket,subprocess as sp,urllib.request as ur,json,time,sys,secrets
+B=Path(__file__).parent
+def review(text):
+ exe=B.parent/'Tools/Vision/llama-server.exe'
+ model=Path('__MODELLEN__/Studio60/58/Ornith-1.5-9B-Q4_K_M.gguf')
+ with socket.socket() as sock:
+  sock.bind(('127.0.0.1',0))
+  port=sock.getsockname()[1]
+ token=secrets.token_urlsafe(24)
+ url=f'http://127.0.0.1:{port}'
+ http=ur.build_opener(ur.ProxyHandler({}))
+ def req(path,data=None,timeout=2):
+  r=ur.Request(url+path,json.dumps(data).encode() if data else None,{'Content-Type':'application/json','Authorization':'Bearer '+token})
+  with http.open(r,timeout=timeout)as f:return json.load(f)
+ args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(port),'-ngl','99','-c','8192','-np','1','-t','8','--reasoning','off','--jinja','--no-webui','--no-warmup','--api-key',token]
+ p=sp.Popen(args,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL,cwd=B,creationflags=sp.CREATE_NO_WINDOW)
+ try:
+  for i in range(110):
+   if p.poll()is not None:raise ValueError('Ornith kon niet worden geladen.')
+   try:ready=req('/health').get('status')=='ok'
+   except OSError:ready=False
+   if ready:break
+   time.sleep(.5)
+  else:raise ValueError('Ornith reageert niet.')
+  body=dict(model='local',messages=[dict(role='system',content='Geef een kort, concreet programmeeradvies in het Nederlands. Je hebt geen tools en voert niets uit. Noem de fout en een kleine correctie of formule. Geef één testgeval als dat helpt. Geef platte tekst zonder Markdown.'),dict(role='user',content=text)],temperature=.1,max_tokens=650,stream=False,chat_template_kwargs=dict(enable_thinking=False))
+  v=req('/v1/chat/completions',body,100)['choices'][0]
+  a=v['message']['content'].strip()
+  if not a:raise ValueError('Geen advies ontvangen.')
+  return a+('\n[afgebroken bij de uitvoerlimiet]'if v.get('finish_reason')=='length'else'')
+ finally:
+  if p.poll()is None:p.terminate()
+  p.wait(timeout=10)

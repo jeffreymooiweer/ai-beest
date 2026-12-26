@@ -1,0 +1,19 @@
+from pathlib import Path
+import sys,subprocess as sp,statistics,json
+B=Path(__file__).parent
+sys.path.insert(0,str(B))
+def trial(tag):
+ if tag=='qwen':args=['referentie.py']
+ else:args=['bank.py',tag]
+ f=B/(tag+'.json')
+ if f.exists():f.unlink()
+ sp.run([sys.executable,'-I']+[str(B/args[0])]+args[1:],stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=160,check=True,creationflags=sp.CREATE_NO_WINDOW,cwd=B)
+ rows=json.loads(f.read_text('utf8'))
+ assert len(rows)==(100 if tag=='mini'else 30)
+ vals=[]
+ for k,n in [('code','formules'),('actie','opdrachten'),('afzien','terecht afgezien')]:
+  a=[x for x in rows if x['g']==k]
+  if a:vals.append(n+' '+str(sum(x['ok']for x in a))+'/'+str(len(a)))
+ return tag+' '+', '.join(vals)+', mediaan '+str(round(statistics.median(x['sec'] for x in rows)*1000))+' ms'
+if int(sys.argv[1])==58:print('Vergelijking met vaste testvragen. '+trial('ornith')+'. '+trial('qwen')+'. Alleen voorspellingen en formulecontrole.')
+else:print('MiniCPM5 met honderd testvragen. '+trial('mini')+'. Geen computeractie uitgevoerd.')
