@@ -416,15 +416,31 @@ async def configure(body,meta,identity):
         b['options']={**(body.get('options') or {}),'temperature':[0.35,0.28,0.15][nm]}
         if 'selected_model_id' in meta:meta['selected_model_id']=b['model']
     label,names,note='standaard',None,''
-    dest86=route86(meta,identity) if auto else ''
-    stop86=auto and not ev and not meta.get('automation_id') and not meta.get('task') and not meta.get('files') and ingetrokken86(q)
-    vraag86=auto and not dest86 and herhaal86(q) and not meta.get('automation_id') and not meta.get('task') and not meta.get('files')
-    if auto and not dest86 and not ev and onduidelijk89(q,meta):vraag86=True
+    if ACTIEF90:
+        intent90,dest86=await begrijp90(meta,identity,ev) if auto else ('PASS','')
+        app90=intent90 in ('NOTEPAD','CALCULATOR')
+        if app90 and not lokaal87(meta):dest86='alleen_uitleg'
+        stop86=intent90=='CANCEL'
+        vraag86=intent90=='ASK'
+        if auto and not dest86 and intent90=='PASS' and not ev and onduidelijk89(q,meta):
+            if ingetrokken86(q):stop86=True
+            else:vraag86=True
+    else:
+        intent90='PASS';app90=False
+        dest86=route86(meta,identity) if auto else ''
+        stop86=auto and not ev and not meta.get('automation_id') and not meta.get('task') and not meta.get('files') and ingetrokken86(q)
+        vraag86=auto and not dest86 and herhaal86(q) and not meta.get('automation_id') and not meta.get('task') and not meta.get('files')
+        if auto and not dest86 and not ev and onduidelijk89(q,meta):vraag86=True
     if stop86 or vraag86:dest86='geen_actie'
-    if auto and not dest86 and browservraag87(q,meta):dest86='alleen_uitleg'
+    if auto and not dest86 and intent90!='TEXT' and browservraag87(q,meta):dest86='alleen_uitleg'
     pc86=bool(BROWSER87 and dest86 and dest86 not in ('geen_actie','alleen_uitleg') and lokaal87(meta))
     if dest86:
         label,names,note='specialist',{'specialist'},''
+    elif intent90=='TEXT':
+        label,names,note='gesprek',set(),'Dit is een tekstvraag of opmerking. Geef uitsluitend een tekstantwoord. Doe niets op de computer. Claim geen uitgevoerde handeling.'
+    elif app90:
+        naam90app='Kladblok' if intent90=='NOTEPAD' else 'Rekenmachine'
+        label,names,note='venster',{'win_view'},'Gebruik de Windows-functie voor open om uitsluitend '+naam90app+' te openen. Geen tekst of overige acties. Controleer het venster.'
     elif not meta.get('automation_id') and not viaWeb85(q,meta):
         f85=meta.get('files')
         keuze=keuze85(q,meta) if auto and not (meta.get('features') or {}).get('image_generation') else keuze40(q)
@@ -440,6 +456,7 @@ async def configure(body,meta,identity):
                 if label!='standaard':break
     if label not in ('specialist','kortvertalen') and not meta.get('automation_id') and keuze31(q):label,names,note=choice31(q)
     mode87=tekstprofiel87(q,meta,label,ev,auto) if not dest86 else ''
+    if app90:mode87=''
     if mode87:label,names,note=mode87,set(),''
     if PHASE>=26 and not meta.get('automation_id'):
         b,nm=route26(b,meta,q,user,nm,auto,row,label,ev)
@@ -490,6 +507,16 @@ async def configure(body,meta,identity):
         if 'selected_model_id' in meta:meta['selected_model_id']=MD[nm]
     elif not dest86:
         b=beperk87(b,meta,q,ev,label,auto)
+    if intent90=='TEXT':
+        b=only17(b,set())
+        meta['tools']={};meta['deferred_tools']=set()
+    if app90 and not dest86:
+        allowed={n for n,v in (meta.get('tools')or{}).items() if n.startswith('tether_') and 'Windows-pc' in str(v.get('spec',{})) and 'target' in str(v.get('spec',{}))}
+        if ev or len(allowed)!=1:allowed=set()
+        b=only17(b,allowed)
+        meta['tools']={n:v for n,v in (meta.get('tools') or {}).items() if n in allowed}
+        meta['deferred_tools']=set()
+
     b=adapt(b,meta)
     if auto and not meta.get('automation_id') and b.get('model') in MD:
         b=denkoptie87(b,CONFIG87['denk'],nm>0)
@@ -1655,3 +1682,8 @@ def einde87(body,who):
     if not q:return body
     text=opmaak87(v[0],q,as_text(ms[-1].get('content')))
     return finish25(body,text)if text else body
+
+
+# @@PLAN90@@
+
+# @@TAAL90@@

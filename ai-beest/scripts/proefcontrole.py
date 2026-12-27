@@ -243,6 +243,58 @@ def reeksen(env):
         eis(stat['denksignaal'] and stat['modelmelding']=='diep' and 'voorbeeld'not in str(stat),'Telemetrie')
 
 
+def betekenis(p):
+    """Droge proef met een tijdelijke werkmap en nagebootste antwoorden van het taalmodel."""
+    for bad in ('https://example.org:8080','http://name@127.0.0.1:99','http://127.0.0.1:81/pad',
+                'http://127.0.0.1:81?x','http://192.0.2.1:11434','file:///map'):
+        try:bouw.config(p,venster=True,begrip=bad)
+        except ValueError:pass
+        else:raise AssertionError('Ongeldig Ollama-adres geaccepteerd')
+    url='http://127.0.0.1:11434'
+    cfg=bouw.config(p,venster=True,begrip=url)
+    src={f.name:s for f,s in bouw.bronnen(p,'C:/Voorbeeld',cfg) if f.name in ('werkplaats85.py.in','compact85.py.in')}
+    with patch.dict(sys.modules,{'httpx':types.SimpleNamespace()}):
+        f,t=[laad(src[n+'85.py.in'])for n in ('compact','werkplaats')]
+    eis(f['ACTIEF90'] and f['URL90']==url+'/api/chat','Lokale koppeling')
+    with tempfile.TemporaryDirectory()as d:
+        pad=Path(d)
+        f['STORE']=f['BASE']=t['STORE']=pad
+        user={'id':'demo'}
+        (pad/'modelpc').write_text('gekozen')
+        (pad/'beheer').write_text(hashlib.sha256(b'demo').hexdigest())
+        calls=[]
+        async def model(b):
+            eis(b['model']==f['MD'][0] and 'tools'not in b and len(b['messages'])==2,'Te veel aan model gegeven')
+            calls.append(1)
+            tekst='START'if 'format'not in b else json.dumps({'intent':'DISPLAY','target':'Wikipedia','mode':'TAB'})
+            return dict(done=True,done_reason='stop',message=dict(role='assistant',content=tekst))
+        f['post90']=model
+        md=dict(model_id='qwen-auto',machine_id='gekozen',chat_id='draad',message_id='een',
+                user_message=dict(role='user',content='Mag ik die Wikipedia-pagina er in een eigen tabje bij hebben?'))
+        eis(not f['doel86'](md['user_message']['content']),'De proef moet de taalroute gebruiken')
+        fake={'open_webui.utils.tool_search':types.SimpleNamespace(strip_deferred_tools_manifest=lambda t:t)}
+        with patch.dict(sys.modules,fake),redirect_stdout(io.StringIO()):
+            md['tools']={n:{'spec':{'name':n}}for n in ('specialist','run_command')}
+            body=dict(model=f['MD'][0],messages=[md['user_message']],tools=[dict(type='function',function=v['spec'])for v in md['tools'].values()])
+            b=asyncio.run(f['configure'](body,md,user))
+        eis([z['function']['name']for z in b['tools']]==['specialist'],'Vrije terminal aangeboden')
+        eis(t['plandoel90'](md,user)=='tab:nl.wikipedia.org','Gedeeld besluit')
+        eis(asyncio.run(f['begrijp90'](md,user,[]))==('DISPLAY','tab:nl.wikipedia.org') and len(calls)==2,'Dubbele interpretatie')
+        for attrs in [dict(machine_id='ander'),dict(chat_id='ander'),dict(files=['tekst']),dict(task='titel'),
+                      dict(user_message=dict(role='user',content='Kies een andere bestemming'))]:
+            eis(not t['plandoel90']({**md,**attrs},user),'Herbruikbaar besluit')
+        eis(not t['plandoel90'](md,{'id':'ander'}),'Ander account')
+        eis(f['toets90']('Ik wil naar Gmail','OPEN WIKI','',True)==('ASK',''),'Verwisselde bestemming')
+        eis(f['toets90']('Doe mijn mail in beeld','OPEN GMAIL','',True)==('ASK',''),'Ontbrekende aanbieder')
+        eis(f['toets90']('Geen Gmail alstublieft','OPEN GMAIL','',True)[0]=='CANCEL','Ontkenning genegeerd')
+        eis(f['toets90']('De site example.org graag','OPEN GOOGLE','',True)==('DISPLAY','example.org'),'Gewijzigde host')
+        fout=dict(done=True,message=dict(role='assistant',content='{"intent":"DISPLAY","target":"cmd","mode":"TAB"}'))
+        eis(not f['leesmodel90'](fout,f['vraag90']('test')),'Niet toegestane actie')
+        async def offline(b):raise TimeoutError()
+        f['post90']=offline
+        eis(asyncio.run(f['begrijp90']({**md,'message_id':'twee'},user,[]))==('ASK',''),'Gissen bij storing')
+
+
 def antwoordstroom(p):
     """Doorloop vraag, antwoordstroom, rapport en vergelijking met een nagebootste server."""
     for reeks,n in [('basis',240),('nieuw',80)]:

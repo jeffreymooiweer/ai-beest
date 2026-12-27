@@ -36,6 +36,22 @@ python -B "S/bouw.py" plan.json proef-venster --bron C:/AI-Beest --venster --den
 3. Controleer de koppeling van de gegenereerde `WebUI/compact85.py.in` en `WebUI/werkplaats85.py.in` volgens de punten hieronder. De toegekende functie `specialist` leest alleen de oorspronkelijke gebruikersopdracht. Het doel is een losse openbare hostnaam of een nieuw tabblad. Geen URL met wachtwoord, query of een bestandspad. Controleer de toegestane sites en het lokale browserprofiel. DNS-controle alleen kan doorverwijzingen of inhoud van een website niet garanderen.
 4. Controleer op de doel-pc de echte adresbalk en de status voor inloggen, ontbrekende verbinding, weigering en herhaling. Het hulpprogramma leest geen mailbox en meldt een inlogpagina afzonderlijk. Een herhaling met ‘probeer nog eens’ mag alleen de eerder gemarkeerde pagina in dezelfde chat controleren. De terugzoekfunctie vereist dat de versie van WebUI de verwachte ouderketen beschikbaar stelt. Zie [praktijk.md](praktijk.md) voor de proef en terugval.
 
+## In eigen woorden op Windows
+
+Deze extra optie werkt met de uitgebreide Windows-koppeling hierboven, Chrome en Tether. De gebruiker moet pc-bediening met bevestiging en internet voor het openen van sites hebben gekozen. Vraag eerst of de snelle lokale Ollama ook losse chatberichten mag beoordelen. Ook een korte vraag die uiteindelijk geen bediening vraagt, kan daarvoor naar dat model gaan. Houd de keuze van de pc en de bevestiging van handelingen intact.
+
+```text
+python -B "S/bouw.py" plan.json proef-taal --bron C:/AI-Beest --venster --begrip http://127.0.0.1:11434 --denk bool
+```
+
+Gebruik het voorbeeldadres alleen als Ollama vanuit de omgeving van Open WebUI op dat adres draait. In een container is dat de container zelf. Bij een aparte computer gebruik je de bestaande, afgeschermde verbinding naar je eigen Ollama, liefst met TLS of een lokale tunnel. De bouwer accepteert alleen een lokaal of privé-IP met poort. Zet geen sleutel in het adres en open geen publieke poort. Kan de koppeling de bestaande toegangscontrole niet gebruiken, laat de optie dan uit.
+
+Pas de denkstand aan het gekozen model aan. Test of het snelle model de gevraagde keuzelijst en JSON-uitvoer aankan. De bouwer maakt een proefkopie. Koppel beide gegenereerde WebUI-bestanden uit dezelfde versie eerst in de testomgeving. De lichte filter ondersteunt deze optie niet.
+
+De herkenning beoordeelt het huidige, korte tekstbericht. De uitkomst is een voorstel voor een bekende dienst, een letterlijk genoemd webadres, een lege browser, Kladblok of Rekenmachine. Een vrij commando uit het model kan via deze functie niet worden uitgevoerd. De aparte controle vergelijkt het voorstel met de opdracht. Pas na controle van het zichtbare resultaat mag de chat succes melden. Andere taken zoals installeren en documenten lezen hebben hun eigen afhandeling.
+
+Een vervolgcontrole gebruikt hoogstens twintig minuten later de vorige bevestigde bestemming in dezelfde chat op dezelfde pc. De extra tabel koppelt de keuze en bestemming met controlewaarden aan de gebruiker, pc en beurt. De volledige vraag komt niet in die tabel. De normale geschiedenis van Open WebUI blijft ongewijzigd. Controleer de [praktijkproef](praktijk.md) en bouw zonder `--begrip` of herstel beide vorige bestanden als het resultaat tegenvalt.
+
 ## Controle vóór koppeling
 
 De hulpscripts van de skill zelf vragen Python 3.11 of nieuwer. Windows-modules met `Path.is_junction()` vragen minimaal Python 3.12. Houd die runtime zo nodig apart van de WebUI-venv. Gebruik voor de twee C#-projecten de passende .NET 8 SDK met Windows-targetingpack. Win32- en x64-afhankelijkheden vragen afzonderlijke controle op ARM.

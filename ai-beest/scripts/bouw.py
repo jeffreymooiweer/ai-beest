@@ -4,7 +4,20 @@ import argparse,re,ast,json
 from lokaal import geldig,modelnamen,ROOT,phases,tagged,auto_alias
 from beest import out
 
-def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,venster=False,alias='ai-beest-auto'):
+def lokaal_model(url):
+    """Alleen een expliciete lokale Ollama-basis. Geen variabele adressen uit een chat."""
+    import ipaddress,urllib.parse
+    u=urllib.parse.urlsplit(url)
+    if u.scheme not in ('http','https') or not u.hostname or not u.port or u.path not in ('','/') or u.query or u.fragment or u.username is not None or u.password is not None:
+        raise ValueError('Gebruik de lokale Ollama-basis met poort, zonder pad of sleutel.')
+    ip=ipaddress.ip_address(u.hostname)
+    if not ip.is_loopback and not any(ip in ipaddress.ip_network(cidr)for cidr in ('10.0.0.0/8','192.168.0.0/16','172.16.0.0/12','fc00::/7')):
+        raise ValueError('Gebruik uitsluitend de eigen Ollama op loopback of het privénetwerk.')
+    if '%'in url or any(c.isspace() for c in url):raise ValueError('Ongeldig adres.')
+    host='['+str(ip)+']' if ip.version==6 else str(ip)
+    return f'{u.scheme}://{host}:{u.port}/api/chat'
+
+def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,venster=False,alias='ai-beest-auto',begrip=None):
     modelnamen(p)
     if p['blokkades']:raise ValueError('Los de blokkades in het plan op.')
     if denken not in ('bool','low','medium','high','uit'):raise ValueError('Onbekende denkstand.')
@@ -12,6 +25,7 @@ def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,ve
         raise ValueError('Kies voor het Windows-voorbeeld eerst pc-bediening met bevestiging.')
     if venster and p['profiel']['netwerk']!='internet':
         raise ValueError('Websites openen vereist de keuze internet tijdens gebruik.')
+    if begrip is not None and not venster:raise ValueError('Voor lokale intentieherkenning is de Windows-koppeling met bevestiging vereist.')
     if auto_alias(alias) in (p['snel'],p['diep']):raise ValueError('Kies een zelfstandige WebUI-model-ID.')
     f=p['snel'];d=f if solo else p['diep']
     a=snel or min(4096,p['basiscontext']);b=diep or a
@@ -23,11 +37,11 @@ def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,ve
             raise ValueError('Koppel alleen een gekozen, geverifieerde specialist met geldige toolnaam.')
         gereed[nr]=naam
     if set(vision)-{f,d}:raise ValueError('Onbekend vision-model.')
-    return dict(alias=alias,snel=f,diep=d,denk=denken,doel=p['profiel']['doel'],context={f:a,d:b},routes=gereed,visie=list(vision),venster=bool(venster))
+    return dict(alias=alias,snel=f,diep=d,denk=denken,doel=p['profiel']['doel'],context={f:a,d:b},routes=gereed,visie=list(vision),venster=bool(venster),begrip=lokaal_model(begrip) if begrip is not None else '')
 
 def onderdelen(s,cfg):
     """Lever één zelfstandig bestand aan WebUI. Geen imports uit de privéwerkmap."""
-    for sleutel,naam in [('TEKST87','tekstcontrole'),('WEB87','webdoel'),('OPTIES87','denkstand'),('STAND87','gesprek')]:
+    for sleutel,naam in [('TEKST87','tekstcontrole'),('WEB87','webdoel'),('OPTIES87','denkstand'),('STAND87','gesprek'),('PLAN90','plancontrole'),('TAAL90','bedoeling')]:
         marker='# @@'+sleutel+'@@'
         if marker in s:s=s.replace(marker,(ROOT/'assets'/(naam+'.py.in')).read_text('utf8'))
     return s.replace('# @@CONFIG87@@','CONFIG87 = '+repr(cfg)+'\nBROWSER87 = CONFIG87["venster"]')
@@ -83,8 +97,9 @@ def main():
     a.add_argument('--solo',action='store_true',help='Zet alleen het snelle model in.')
     a.add_argument('--alias',type=auto_alias,default='ai-beest-auto',help='Eigen model-ID voor de lichte filter in WebUI.')
     a.add_argument('--venster',action='store_true',help='Bereid zichtbare Chrome-bediening voor in de uitgebreide Windows-sjablonen. Activeert niets.')
+    a.add_argument('--begrip',metavar='LOKALE_OLLAMA_BASIS',help='Bereid intentieherkenning met het gekozen snelle model voor. Alleen voor de uitgebreide set met --venster.')
     a.add_argument('--bron',metavar='C:/AI-Beest',help='Maak tevens een ongeactiveerde werkkopie voor Windows met doelpaden.')
     x=a.parse_args();p=geldig(x.plan)
-    bouw(p,x.uit,config(p,x.ctx_snel,x.ctx_diep,x.denk,x.route,x.visie,x.solo,x.venster,x.alias),x.bron)
+    bouw(p,x.uit,config(p,x.ctx_snel,x.ctx_diep,x.denk,x.route,x.visie,x.solo,x.venster,x.alias,x.begrip),x.bron)
 if __name__=='__main__':main()
 

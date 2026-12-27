@@ -71,7 +71,7 @@ class Tools:
  async def specialist(self,__user__:dict=None,__metadata__:dict=None,__request__=None)->str:
     """Voer de herkende opdracht voor een zichtbaar browservenster, leren, lab, CAD, video, beweging, prognose, training, montage, ontwerp, spel of media eenmaal uit. De oorspronkelijke opdracht bepaalt de invoer."""
     try:
-        vensterdoel86=route86(__metadata__,__user__)
+        vensterdoel86=plandoel90(__metadata__,__user__)
         if vensterdoel86:
             return await venster86(__request__,__user__,__metadata__,vensterdoel86)
         bron85=(__metadata__.get('user_message')or{}).get('content') if __metadata__ else None
@@ -1242,7 +1242,7 @@ async def venster86(request,user,meta,target):
     # De argumenten komen uit de oorspronkelijke gebruikersbeurt, nooit uit een toolantwoord.
     if not BROWSER87:return 'Niet bevestigd. Zichtbare browserbediening is uitgeschakeld.'
     uid,msg,raw=context(user,meta)
-    if not target or target!=route86(meta,user) or not meta.get('chat_id'):return 'Niet bevestigd. Geef de website en de handeling in één zin.'
+    if not target or target!=plandoel90(meta,user) or not meta.get('chat_id'):return 'Niet bevestigd. Geef de website en de handeling in één zin.'
     if meta.get('machine_id')!=(STORE/'modelpc').read_text().strip() or not meta.get('machine_id'):
         return 'Niet bevestigd. Selecteer de gekoppelde Windows-pc in de map Mijn pc en stuur de opdracht opnieuw. Er is niets geopend.'
     route=target
@@ -1290,7 +1290,8 @@ async def venster86(request,user,meta,target):
             states=re.findall(r'BROWSER86_([A-Z]+)',text)
             return states[-1] if states else 'OFFLINE'
         # Een vervolgverzoek controleert alleen het eerdere venster van deze chat.
-        result=await run('check' if herhaal86(raw) else 'tab' if tab else 'open')
+        controle=(CONFIG87.get('begrip') and (planlees90(meta,user) or ('',))[0]=='CHECK') or herhaal86(raw)
+        result=await run('check' if controle else 'tab' if tab else 'open')
         if result in ('UNCERTAIN','OFFLINE')and not (STORE/'STOP').exists():
             # Een verloren terugmelding mag alleen een controle veroorzaken.
             stat=await run('check')
@@ -1300,3 +1301,6 @@ async def venster86(request,user,meta,target):
         with data() as c:
             c.execute("UPDATE acties SET staat=?,resultaat=? WHERE uid=? AND msg=? AND soort='browser86'",('gereed' if result in success else 'controle',result,uid,msg))
     return finish(result)
+
+
+# @@PLAN90@@

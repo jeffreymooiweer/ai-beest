@@ -13,6 +13,9 @@ def make(h=None,**extra):return beest.plan(profiel(**extra),h or hw())
 def code(p,**extra):
     scope={};exec(bouw.filtertekst(bouw.config(p,**extra)),scope);return scope
 class Pakket(unittest.TestCase):
+    def test_bedoeling(self):
+        proefcontrole.betekenis(make(modules=['basis','pc'],bediening='bevestigen',netwerk='internet'))
+        with self.assertRaises(ValueError):bouw.config(make(),begrip='http://127.0.0.1:11434')
     def test_antwoordstroom(self):
         proefcontrole.antwoordstroom(make())
     def test_praktijk_en_filters(self):

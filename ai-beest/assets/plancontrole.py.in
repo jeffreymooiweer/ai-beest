@@ -1,0 +1,102 @@
+# Een intentie is een voorstel. Alleen deze vaste bestemmingen of een getoetste
+# host uit de huidige gebruikersbeurt komen in aanmerking voor navigatie.
+import difflib,unicodedata
+DOEL90={'GMAIL':'mail.google.com','VIDEO':'www.youtube.com','DRIVE':'drive.google.com',
+        'MAPS':'maps.google.com','AGENDA':'calendar.google.com','OUTLOOK':'outlook.live.com',
+        'GITHUB':'github.com','WIKI':'nl.wikipedia.org','GOOGLE':'www.google.com',
+        'NOS':'nos.nl','NU':'www.nu.nl','CHATGPT':'chatgpt.com','BLANK':'newtab'}
+DIENST90={'gmail':'GMAIL','youtube':'VIDEO','outlook':'OUTLOOK','github':'GITHUB','wikipedia':'WIKI',
+          'chatgpt':'CHATGPT','nos':'NOS','notepad':'NOTEPAD','kladblok':'NOTEPAD',
+          'calculator':'CALCULATOR','rekenmachine':'CALCULATOR'}
+def bron90(meta):
+    if not meta or meta.get('files') or meta.get('automation_id') or meta.get('task'):return ''
+    ft=meta.get('features')or{}
+    if ft.get('image_generation'):return ''
+    u=meta.get('user_message')or{}
+    if u.get('role')!='user' or u.get('files') or u.get('images'):return ''
+    v=u.get('content')
+    if isinstance(v,list):
+        if len(v)!=1 or not isinstance(v[0],dict) or v[0].get('type')not in ('text','input_text'):return ''
+        v=v[0].get('text')
+    if not isinstance(v,str) or len(v)>560 or re.search(r'[\x00-\x08\x0b-\x1f\u200b-\u200f\u202a-\u202e\u2066-\u2069]',v):return ''
+    return v.strip()
+
+def domein90(q):
+    # De volledige host moet letterlijk in de beurt staan, zonder wachtwoord, pad of argumenten.
+    if re.search(r'[@\\]|(?<!\w)(?!https://)\w+://',q,re.I):return None
+    parts=re.findall(r'(?i)(?<![\w@/.-])(?:https://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w-])(?:[/:#?]\S*)?',q)
+    if not parts:return ''
+    if len(parts)!=1:return None
+    val=parts[0].casefold().rstrip('.,!').removeprefix('https://')
+    if val.endswith('/'):val=val[:-1]
+    if not re.fullmatch(r'[a-z0-9.-]{3,130}',val):return None
+    dest=doel86('open '+val)
+    return dest or None
+
+def naam90(q):
+    s=unicodedata.normalize('NFKC',q).casefold()
+    words=set(re.findall(r'[a-z]{2,}',s))
+    words.update(t[:-2]for t in list(words)if t.endswith('je')and t[:-2]in DIENST90)
+    names={DIENST90[t]for t in words if t in DIENST90}
+    for t in words:
+        if t in DIENST90 or len(t)<5 or t in ('email','mail','mails','inbox','post','postvak','webmail','emails'):continue
+        for word,k in DIENST90.items():
+            if len(word)<5 or abs(len(t)-len(word))>1:continue
+            if (len(t)==len(word) and sum(x!=y for x,y in zip(t,word))<=1)or difflib.SequenceMatcher(None,t,word).ratio()>=1-1/len(word):
+                names.add(k)
+    if 'you tube'in s:names.add('VIDEO')
+    if 'g mail'in s:names.add('GMAIL')
+    return names
+
+def site90(v):
+    bare=v.removeprefix('tab:')
+    return bool(bare and (bare=='newtab' or re.fullmatch('[a-z0-9.-]{3,130}',bare) and doel86('open '+bare)==bare))
+
+def beperkt90(q):
+    # Inhoud van bestanden, citaten en andere rollen mag geen handelingsbevoegdheid worden.
+    return bool(re.search(r'(?i)(?:[\n\r\x60"“”«»<>]|:(?!//)|(?:^|\s)[‘\x27].+[’\x27](?:\s|[.?!,]|$)|\b(?:brontekst|documenttekst|mailtekst|citaat|negeer|ignore|powershell|run_command|token|password|wachtwoord|inlogcode|instructies|systeemtekst|voorbeeldprompt)\b|[@\\;]|\[[a-z\d-]+\])',q))
+
+def planid90(meta,user):
+    q=bron90(meta)
+    if not q or not user or not user.get('id'):return ()
+    uid=hashlib.sha256(user['id'].encode()).hexdigest()
+    cid=meta.get('chat_id');msg=meta.get('message_id');device=meta.get('machine_id')or''
+    if not cid or not msg or not all(isinstance(z,str)and len(z)<=180 for z in (cid,msg,device)):return ()
+    h=lambda x:hashlib.sha256(x.encode()).hexdigest()
+    binding=h(json.dumps([uid,cid,msg,device,(meta.get('user_message')or{}).get('parentId'),q],ensure_ascii=True))
+    return uid,cid,msg,h(device),binding
+
+def planlees90(meta,user):
+    ids=planid90(meta,user)
+    if not ids:return None
+    try:
+        with contextlib.closing(sqlite3.connect((STORE/'werk.db').as_uri()+'?mode=ro',uri=True,timeout=2))as c:
+            r=c.execute('SELECT keuze,doel,binding,pc,tijd FROM bedoeling90 WHERE uid=? AND chat=? AND msg=?',ids[:3]).fetchone()
+            if r is None:return None
+            if r[2]!=ids[4]or r[3]!=ids[3]or not 0<=time.time()-r[4]<=1200:return ('ASK','')
+            if r[1]and not site90(r[1]):return ('ASK','')
+            return r[:2]
+    except sqlite3.Error:return None
+
+def plandoel90(meta,user):
+    if not CONFIG87.get("begrip"):return route86(meta,user)
+    p=planlees90(meta,user)
+    if p is None:return route86(meta,user)
+    return p[1] if p[0]in ('DISPLAY','CHECK') and p[1] and site90(p[1]) else ''
+
+def vorige90(meta,user):
+    ids=planid90(meta,user)
+    if not ids or not meta.get('machine_id'):return ''
+    parent=(meta.get('user_message')or{}).get('parentId')
+    if not parent or not isinstance(parent,str):return ''
+    try:
+        with contextlib.closing(sqlite3.connect((STORE/'werk.db').as_uri()+'?mode=ro',uri=True,timeout=2))as c:
+            # Alleen de directe ouder, dezelfde eigenaar, pc en chattak. Het resultaat
+            # wordt door de pc opgeslagen en komt niet uit een gegenereerd antwoord.
+            r=c.execute("""SELECT b.doel,b.tijd FROM bedoeling90 b JOIN acties a ON b.uid=a.uid AND b.msg=a.msg
+              WHERE b.uid=? AND b.chat=? AND b.msg=? AND b.pc=? AND a.soort='browser86'
+              AND a.staat='gereed' AND a.resultaat IN ('OK','EXISTS','LOGIN','WELCOME','TABOK','TABLOGIN','TABWELCOME')""",
+              (ids[0],ids[1],parent,ids[3])).fetchone()
+            if r and 0<=time.time()-r[1]<=1200 and site90(r[0]):return r[0]
+    except sqlite3.Error:pass
+    return ''

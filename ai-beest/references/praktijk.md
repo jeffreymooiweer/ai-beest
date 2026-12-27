@@ -50,6 +50,15 @@ Gebruik de [Windows-uitbreiding](broncode.md#zichtbare-browser-op-windows) allee
 
 Bij schijnsucces, onverwachte uitvoering of verkeerde pc blijft deze functie uit. Gebruik eventueel alleen de tekstfunctie. Meld precies welke proef nog openstaat.
 
+## Begrijpt het model nieuwe zinnen?
+
+Gebruik deze proef als de eigenaar kiest voor [bediening in eigen woorden](broncode.md). Maak vóór elke wijziging een aparte set zinnen die nog niet in voorbeelden, regels of eerdere proeven voorkomen. Spreek vooraf af wat er per vraag zou moeten gebeuren. Bewaar een deel voor de laatste controle.
+
+1. Draai eerst met uitgeschakelde uitvoering. Gebruik omschrijvingen, spelfouten, spreektaal en een tweede taal als de eigenaar die gebruikt. Vraag soms om een apart tabblad en soms om een eigen venster. Vergelijk doel én weergave.
+2. Gebruik evenveel vragen waarbij niets mag openen. Neem uitleg, citaten, vertalingen, een intrekking, een onbekende website en twee mogelijke bestemmingen mee. Houd een onterecht geopende site apart van een vraag om verduidelijking. Stop bij onbedoelde acties en onderzoek de oorzaak.
+3. Test in een afgeschermde proefchat met de juiste pc en de gewone bevestiging. Vraag in je eigen woorden om example.org naast de huidige pagina. Kijk of de vorige pagina er nog is en er precies één tabblad bijkomt. Vraag of de pagina er nog staat. Controleer ook een ingetrokken opdracht en een vraag zonder bestemming. Gebruik geen persoonlijke mail of bestanden als proefmateriaal.
+4. Noteer hoeveel van de nieuwe vragen meteen helemaal goed gingen, hoeveel openingsverzoeken het juiste doel en venster kregen en hoe vaak er onbedoeld iets zou openen. Rapporteer wat echt op de pc is uitgevoerd apart van de modelkeuzes. Vergelijk de wachttijd en het resultaat met de oude versie vóór je overschakelt.
+
 ## Wil de eigenaar honderden vragen testen?
 
 Gebruik eerst de acht korte vragen. Doe de lange proef alleen met instemming over rekentijd en belasting. Gebruik de eigen lokale WebUI met het proefmodel `ai-beest-auto` en zonder gekoppelde gereedschappen. Gebruik de echte lokale poort. Gebruik voor een andere computer alleen een al toegestane beveiligde verbinding met lokale doorsturing. De eigenaar vult een al toegestane eigen API-sleutel uitsluitend in het verborgen terminalveld in. Zonder die toegang voer je de korte proef uit in de ingelogde chat.

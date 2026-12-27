@@ -35,6 +35,8 @@ Gebruik [modellen.md](references/modellen.md) om de voorbeeldopstelling te benad
 
 ## Betrouwbaarheid bij installatie en onderhoud
 
+Wil iemand zichtbare bediening in eigen woorden op Windows? Bied na toestemming de [lokale herkenning](references/broncode.md) met het gekozen snelle model aan. Scheid bedoeling, doel, tabbladkeuze, uitvoering en bewijs. Test onbekende formuleringen, uitlegvragen en intrekkingen vóór activering. Onderzoek bij fouten welke stap misging. Los het daar op en test opnieuw met andere woorden.
+
 Volg [de praktijkproef](references/praktijk.md) bij het bouwen of bijwerken van Auto, klachten over onjuiste antwoorden en pc-bediening. Gebruik bij een update de nieuw opgehaalde skill en een aparte kandidaat. Bewaar bestaande aanpassingen en maak een herstelkopie. Test eerst de bestaande situatie. Installeer bij een verzoek om beoordeling of alleen tests niets.
 
 Controleer de werkelijke modelroute, denkstand en het resultaat van de actie in de gewone chat. Test ook een weigering en herhaling. Laat de kleine controle bij elke installatie meelopen. Gebruik de lange reeks als de gebruiker die wenst en de benodigde tijd aanvaardt. Herstel een oorzaak, herhaal dezelfde vragen en houd onbekende vragen apart. Rapporteer per ronde wat de eerste poging opleverde. Geef aan wanneer bewijs ontbreekt.
