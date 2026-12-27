@@ -158,6 +158,10 @@ def exact87(q):
         if m:return str(int(m[1],2))
         m=re.fullmatch(r'zet ([01]?\d|2[0-3]):([0-5]\d) om naar (?:een )?tijd met (?:am/pm|pm|am)',s)
         if m:return (str(int(m[1])%12 or 12)+':'+m[2]+(' PM' if int(m[1])>=12 else ' AM'))
+        # Ook een vooraf opgegeven korte antwoordvorm mag de lokale rekenfunctie gebruiken.
+        kop=re.fullmatch(r'(?:(?:geef|toon|noem|schrijf)(?: me| mij)? )?(?:alleen|uitsluitend|enkel) (?:de uitkomst|het resultaat|het antwoord) (?:van|op) (.{3,128})',s)
+        if kop and re.fullmatch(r'(?:[0-9.,()+*/x%×÷− -]|keer|plus|min|maal|gedeeld door|procent van|% van)+',kop[1]) and re.search(r'[0-9)]\s*(?:[+/*x%×÷]|procent van|keer|plus|min|maal|gedeeld door)\s*[(0-9-]',kop[1]):
+            s='bereken '+kop[1]
         if not short and not re.match(r'^(?:wat is |hoeveel is |bereken |reken uit|los op voor x|hoeveel bedraagt |hoeveel komt er uit)',s):return ''
         if re.search(r'\b\d{4}-\d\d-\d\d\b|\b\d\d-\d\d-\d{4}\b',s):return ''
         s=re.sub(r'^(?:wat is|hoeveel is|bereken|reken uit|los op voor x|hoeveel bedraagt|hoeveel komt er uit)\s*:?\s*','',s).strip()

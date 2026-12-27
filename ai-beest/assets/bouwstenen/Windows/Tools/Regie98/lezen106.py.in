@@ -1,0 +1,41 @@
+"""Alleen namen uit de werkruimte of enkele regels uit een expliciet genoemd klein tekstbestand."""
+import os,sys,re,base64,json,stat
+from pathlib import Path
+ROOT=Path(r'__WERK_WIN__')
+def geldig(naam):
+ return bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_ -]{0,62}(?:\.[A-Za-z0-9]{1,10})?',naam))and not re.search(r'(?i)secret|cookie|pas[sw]|auth|session|bearer|env\b|credit|priv[ae]|token|wachtwoord|sleutel|credential|inlog|certif|api.?key|^con\b|^prn\b|^aux\b|^nul\b|^(?:lpt|com)[0-9]',naam)
+def gewoon(path):
+ a=path.lstat()
+ return not (getattr(a,'st_file_attributes',0)&(stat.FILE_ATTRIBUTE_REPARSE_POINT|stat.FILE_ATTRIBUTE_HIDDEN|stat.FILE_ATTRIBUTE_SYSTEM))and not path.is_symlink() and path.resolve(strict=True)==path
+def lees(v,root=ROOT):
+ naam=v['naam'];keuze=v['vraag']
+ if not gewoon(root) or not root.is_dir()or naam and not geldig(naam):raise ValueError()
+ pad=root/naam
+ if not gewoon(pad)or not pad.resolve().is_relative_to(root):raise ValueError()
+ if keuze in ('lijst','mappen','bestanden'):
+  if not pad.is_dir():raise ValueError()
+  items=[]
+  for i,t in enumerate(pad.iterdir()):
+   if i>=1000:raise ValueError()
+   if not geldig(t.name)or not gewoon(t):continue
+   if keuze=='mappen'and not t.is_dir()or keuze=='bestanden'and not t.is_file():continue
+   items.append(t.name+('/'if t.is_dir()else ''))
+  return {'ok':True,'regels':sorted(items,key=str.casefold)[:24],'meer':len(items)>24}
+ if keuze not in ('eerste','laatste')or pad.suffix.lower()not in ('.txt','.md','.csv')or not pad.is_file():raise ValueError()
+ with pad.open('rb') as f:
+  s=os.fstat(f.fileno())
+  if not stat.S_ISREG(s.st_mode)or s.st_nlink!=1 or s.st_size>65536:raise ValueError()
+  data=f.read(65537)
+ if len(data)!=s.st_size or pad.stat().st_ino!=s.st_ino:raise ValueError()
+ tekst=data.decode('utf-8-sig').splitlines()
+ regel=(''if not tekst else tekst[0 if keuze=='eerste'else -1])
+ if len(regel)>420 or re.search(r'(?i)[\x00-\x08\x0b-\x1f\x60<>\u202a-\u202e\u2066-\u2069]|secret|auth|token|key\b|password|wachtwoord|https?://|@|[a-z0-9_/-]{36,}',regel):raise ValueError()
+ return dict(ok=True,regels=[regel],meer=False)
+if __name__=='__main__':
+ v=json.loads(base64.urlsafe_b64decode(sys.argv[1]))
+ if not re.fullmatch('[a-f0-9]{24}',v['k']):raise ValueError()
+ try:uit=lees(v) if 'lezen'in __PC_STAPPEN__ else {'ok':False,'reason':'BLOCK'}
+ except FileNotFoundError:uit={'ok':False,'reason':'ONTBREEKT'}
+ except Exception:uit={'ok':False,'reason':'BLOCK'}
+ uit['k']=v['k']
+ print('WERK98_'+base64.urlsafe_b64encode(json.dumps(uit).encode()).decode()+'_EIND98')

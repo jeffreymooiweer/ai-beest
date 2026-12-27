@@ -1,0 +1,71 @@
+// Publieke pagina-analyse. Geen cookies van een gebruiker, formulieren of downloads.
+import {createRequire} from 'node:module'
+import {lookup} from 'node:dns/promises'
+const req=createRequire('__APP__/Tools/Browser/package.json')
+const {chromium}=req('playwright')
+const ip=req('ipaddr.js')
+const {host,link='',retry=false,naam=false}=JSON.parse(Buffer.from(process.argv[2],'base64url'))
+function check(v,k='BLOCK'){if(!v)throw Error(k)}
+function ok(h){return typeof h==='string' && /^(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,20}$/.test(h)&&h.length<=130&&!/\.(local|internal|onion|lan|home|invalid|test|localhost)$/.test(h)}
+const clean=s=>(s||'').replace(/[^\p{L}\p{N}\p{Zs}.,'()–—?!-]/gu,' ').replace(/\s+/g,' ').trim().slice(0,125)
+let browser
+try{
+ check(ok(host)&&typeof link==='string'&&link.length<=85)
+ const target='https://'+host+'/'
+ const candidates=[host,host.startsWith('www.')?host.slice(4):'www.'+host]
+ if(link && /^example\.(org|com|net)$/.test(host))candidates.push('www.iana.org','iana.org')
+ const rules=[], allowed=new Set()
+ for(const h of candidates){
+  let addresses=[]
+  try{addresses=await lookup(h,{all:true,verbatim:true})}catch{}
+  if(!addresses.length)continue
+  if(addresses.some(a=>ip.process(a.address).range()!=='unicast'))continue
+  const ipv4=addresses.filter(a=>a.family===4)
+  if(ipv4.length){allowed.add(h);rules.push('MAP '+h+' '+ipv4[retry && ipv4.length>1?1:0].address)}
+ }
+ check(allowed.has(host),'DNS')
+ browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking','--host-resolver-rules='+[...rules,'MAP * ~NOTFOUND'].join(', ')]})
+ const ctx=await browser.newContext({acceptDownloads:false,serviceWorkers:'block',javaScriptEnabled:true,ignoreHTTPSErrors:false,permissions:[]})
+ await ctx.routeWebSocket('**/*',ws=>ws.close())
+ let count=0
+ function safe(u){return u.protocol==='https:'&&allowed.has(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.search&&!/%(?:2f|5c)|\.(?:zip|msi|exe|pdf)$|\/(?:remove|delete|logout|signout|unsubscribe|buy|cart|checkout)(?:\/|$)/i.test(u.pathname)}
+ await ctx.route('**/*',async r=>{
+  const q=r.request(),u=new URL(q.url())
+  const script=q.resourceType()==='script'&&u.hostname===new URL(q.frame().url()).hostname
+  const permitted=script||q.resourceType()==='stylesheet'||(q.resourceType()==='document'&&q.frame().parentFrame()===null)
+  return safe(u)&&q.method()==='GET'&&permitted&&++count<=25?r.continue():r.abort()
+ })
+ const page=await ctx.newPage()
+ page.on('popup',t=>t.close().catch(()=>{}))
+ page.on('dialog',d=>d.dismiss().catch(()=>{}))
+ page.setDefaultTimeout(7500)
+ const go=async url=>{
+  check(safe(new URL(url)))
+  const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:11500})
+  check(res&&res.ok()&&safe(new URL(page.url()))&&/html/i.test(res.headers()['content-type']||''),'PAGE')
+ }
+ await go(target)
+ const start=page.url()
+ if(link){
+  // Een unieke, openbare link op naam volgen. Nooit klikken op een willekeurige coördinaat.
+  const ref=retry||naam ? page.getByRole('link',{name:new RegExp('^'+link.split('').map(c=>('.*+?^$|()[]{}\\'.includes(c)?'\\':'')+c).join('')+'$','iu')}) : page.getByRole('link',{name:link,exact:true})
+  await ref.first().waitFor({state:'visible',timeout:1800}).catch(()=>{})
+  const matches=await ref.count()
+  check(matches===1,matches?'MULTIPLE':'MISSING')
+  const href=await ref.getAttribute('href')
+  check(href&&await ref.isVisible(),'MISSING')
+  const next=new URL(href,start)
+  check(safe(next)&&next.href!==start)
+  await go(next.href)
+  check(page.url()!==start,'MISSING')
+ }
+ const title=clean(await page.title())
+ const heading=clean(await page.locator('h1').first().innerText({timeout:1100}).catch(()=>''))
+ const links=(await page.getByRole('link').allInnerTexts()).map(clean).filter(Boolean).slice(0,5)
+ check(title||heading,'PAGE')
+ const targetUrl=new URL(page.url())
+ console.log(JSON.stringify({ok:true,host:targetUrl.hostname,title,heading,links,link:!!link,confirmed:targetUrl.hostname===new URL(page.url()).hostname&&title===clean(await page.title())}))
+}catch(e){
+ const s=String(e.message)
+ console.log(JSON.stringify({ok:false,reason:/^(BLOCK|PAGE|MISSING|MULTIPLE|DNS)$/.test(s)?s:/timed out|Timeout|ERR_CONNECTION|ERR_TIMED_OUT/.test(s)?'TIME':'NET'}))
+}finally{if(browser)await browser.close()}

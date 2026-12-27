@@ -83,3 +83,27 @@ nr|modules|techniek|aanpak|bewijs|bron
 82|pc|Agents-A1|Geef desgevraagd advies bij eigen schermafbeelding|Controleer knop en versie, voer zelf niets uit|https://huggingface.co/InternScience/Agents-A1-Q4_K_M-GGUF
 83|beeld|Krea 2 Turbo|Vergelijk illustraties met de gekozen beeldroute|Controleer compositie en beeldveiligheid voor en na|https://huggingface.co/krea-ai/krea-2
 84|media,muziek|MuSViT|Zoek overeenkomst in eigen toegestane bladmuziekscans|Test bij uitsnede en scheve foto met schaduw|https://huggingface.co/AEmotionStudio/musvit-models
+85|basis|Auto per beurt|Koppel geschikte specialisten en houd dezelfde route binnen een beurt|Geef drie verschillende opdrachten in één chat|-
+86|pc|Zichtbare browser|Scheid het openen van een pagina van opzoeken|Controleer de adresbalk en een ontbrekende pc|-
+87|basis|Berekeningen en modelkeuze|Gebruik gecontroleerde bewerkingen en de gemeten denkstand|Controleer de uitkomst en de werkelijk ontvangen opties|-
+88|basis|Praktijkproef|Vergelijk de nulmeting met de kandidaat op onbekende opdrachten|Bewaar 80 vragen voor de eindcontrole|-
+89|pc|Tabbladen en doelen|Controleer verzoek en adres onafhankelijk|Tel tabbladen voor en na de handeling|-
+90|pc|Bedoeling in eigen woorden|proef Laat het lokale model alleen een begrensd voorstel doen|Een geciteerd verzoek opent niets|-
+91|basis|Intentie en taakstappen|Scheid plannen, praten, doen en intrekken|Intrekken en alleen plannen bieden geen acties aan|-
+92|basis|Gerichte werkinstructies|Kies de werkwijze voor de huidige stap en zo nodig de volgende|Een plan behoudt de controle van het eindproduct|-
+93|pc|Openbare pagina lezen|Lees alleen binnen een afgescheiden browsersessie|Controleer host, titel en unieke link zonder persoonlijke cookies|-
+94|pc|Vensters en invoer|Gebruik namen uit Windows en lees opnieuw na een actie|Bevestig het venster en een synthetische proefzin|-
+95|pc|Werk in stappen|Controleer de voortgang van export of pakketinspectie|Hervat een gepauzeerde titelcontrole zonder een tweede bestand te maken|-
+96|pc|Herstel na fouten|Herhaal uitsluitend passende leescontroles|Bij mislukte invoer niets opnieuw typen of installeren|-
+97|pc|Onafhankelijk bewijs|Controleer inhoud, uitgever of waarneembaar venster opnieuw|Geen succesmelding bij tegenstrijdige controles|-
+98|pc|Bewezen werkwijzen|proef Onthoud alleen na keuze een beperkte voorkeur|Een mislukking schort hergebruik op en geeft geen extra rechten|-
+99|basis|Beschikbare functies|Bouw het aanbod op uit werkelijk bereikbare functies|Een ingetrokken functie verdwijnt ook uit de uitgestelde lijst|-
+100|basis|Herkenning op betekenis|proef Vergelijk lokale embeddings met woordherkenning|Controleer zowel trefkans als onterecht aangeboden acties|-
+101|basis|Compacte gereedschapskeuze|Bied voor een gerichte meting één geschikte functie aan|Na beantwoording verdwijnt de gebruikte functie|-
+102|basis|Meervoudige planning|Splits complex werk en bewaak de volgorde|Een plan start niets en een gekozen export wordt teruggelezen|-
+103|pc|Koppeling controleren|Controleer eigenaar, apparaat, functie en verbinding|Verkeerde pc en uitval stoppen de opdracht|-
+104|pc|Unieke link herstellen|Controleer zichtbare linknamen na een gemiste leesactie|Accepteer één aantoonbare match en stop bij twijfel|-
+105|basis|Tweede rangschikking|proef Herbeoordeel bij twijfel alleen de beste drie kandidaten lokaal|Vergelijk winst en verlies per taaksoort inclusief wachttijd|-
+106|pc,beheer|Status en werkruimte|Scheid metingen van pc en server en begrens bestandsvragen|Weiger onveilige paden en benoem niet gemeten waarden|-
+107|basis|Modelproef en planning|proef Meet per taak, controleer lastige plannen vanuit twee richtingen en reken exacte vragen lokaal uit|Vergelijk tijd en fouten met dezelfde opdrachten zonder gereedschappen uit te voeren|-
+108|pc|Browser en webmail kiezen|Houd app, dienst en tabblad apart voor Opera, Edge en Chrome op Windows|Controleer adres en tabtelling en onderscheid de aanmeldpagina|-

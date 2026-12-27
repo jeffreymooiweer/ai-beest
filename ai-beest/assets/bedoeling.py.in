@@ -84,7 +84,7 @@ def toets90(q,besluit,vorige='',bewezen=False):
     return ('DISPLAY',('tab:'if actie=='TAB'else '')+dest)
 
 async def post90(b):
-    async with httpx.AsyncClient(timeout=10,trust_env=False,follow_redirects=False)as h:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(50,connect=4),trust_env=False,follow_redirects=False)as h:
         if CONFIG87['denk']=='uit':b.pop('think',None)
         r=await h.post(URL90,json=b)
         if r.status_code!=200 or len(r.content)>24000:return {}
@@ -191,10 +191,27 @@ async def begrijp90(meta,user,ev):
     if ev:return 'PASS',''
     machine=lokaal87(meta)
     # Exacte, eenduidige opdrachten kunnen zonder extra modelronde.
+    if re.search(r'(?i)\bnotepad\s*(?:\+\s*\+|plus\s*plus)',q):return 'ASK',''
     direct=doel86(q)
+    if not direct and not domein90(q)and not beperkt90(q):
+        norm=re.sub(r'(?i)\b(?:g|google)[ -]mail\b','Gmail',q)
+        norm=re.sub(r'(?i)\b(?:browsertab(?:blad)?|browsertabje)\b','tabblad',norm)
+        if norm!=q:
+            if naam90(q)=={'GMAIL'}and re.search(r'(?i)\b(?:tabblad|tabje|tab)\b',norm)and re.search(r'(?i)\b(?:open|openen|zetten|zet|toon)\b',norm)and (meta.get('plan91')or{}).get('soort')in ('doen','tonen'):
+                soort,keus=toets90(norm,'TAB GMAIL','',True)
+                if soort=='DISPLAY' and not re.search(r'(?i)\b(?:log|inloggen|stuur|lees|inboxberichten|mailtjes|schrijf|beantwoord|daarna nog|selecteer|controleer|klik|zoek|sluit|bewaar|wis)\b',q):direct=keus
+            if re.fullmatch(r'(?i)(?:wil je |kun je )?open (?:een )?(?:blanco|leeg|nieuw) tabblad(?: op mijn (?:pc|scherm))?[.!? ]*',norm):direct='tab:newtab'
     if direct and site90(direct):return schrijf90(meta,user,'DISPLAY',direct)
     if not ACTIEF90:return 'PASS',''
     if re.search(r'(?i)^\s*\[(?:snel|controle|diep|256k|1m|max)\]',q):return 'PASS',''
+    if (meta.get('plan91')or{}).get('checkvorig'):
+        vorig=vorige90(meta,user)
+        host=domein90(q)
+        opties={DOEL90.get(n,'').removeprefix('www.') for n in naam90(q)}
+        if not vorig or host is None:return 'ASK',''
+        echt=vorig.removeprefix('tab:').removeprefix('www.')
+        if (host and host.removeprefix('www.')!=echt)or(opties and opties!={echt}):return 'ASK',''
+        return schrijf90(meta,user,'CHECK',vorig)
     if herhaal86(q):
         vorig=vorige90(meta,user)
         if vorig:return schrijf90(meta,user,'CHECK',vorig)
@@ -205,7 +222,7 @@ async def begrijp90(meta,user,ev):
         return 'PASS',''
     if not teken90(q) and (len(q)>320 or re.search(r'(?i)\b(?:python|programmeer|sql|typescript|genereer|render|blender|mp3|wav|muziek|afbeelding|werkstatus|werkgeheugen|spraakcheck|bereken|wiskundig|json|vertaling|csv|excel|werkmap|database|vergelijking|projectcode)\b',q)):return 'PASS',''
     vorig=vorige90(meta,user)
-    taak=await soort90(q)
+    taak=meta.get('soort91') or await soort90(q)
     if not taak:return ('ASK' if teken90(q) else 'PASS','')
     if taak=='STOP':return ('CANCEL' if teken90(q) else 'PASS','')
     if taak=='TEKST':
@@ -249,6 +266,6 @@ async def begrijp90(meta,user,ev):
         return schrijf90(meta,user,keuze,doel)
     return keuze,doel
 
-URL90=CONFIG87.get('begrip','')
+URL90=CONFIG87.get('regie') or CONFIG87.get('begrip','')
 CTX90=CONFIG87['context'][MD[0]]
 ACTIEF90=bool(BROWSER87 and URL90)

@@ -34,17 +34,29 @@ Bespreek de aanpassingen met mij. Herhaal na akkoord de tests en laat
 alleen verbeteringen staan. Laat mijn chats, modellen en rechten intact.
 ```
 
-Een nieuwe download verandert op zichzelf niets aan je draaiende AI. Je kunt klein beginnen. Wil je uitgebreider testen, voeg dan toe **“Gebruik ook de 240 oefenvragen en houd 80 andere vragen apart voor de eindcontrole.”** Dat kost meer tijd. Je krijgt te zien welke antwoorden verbeterden en wat nog fout ging.
+Een nieuwe download verandert op zichzelf niets aan je draaiende AI. Je kunt klein beginnen. Wil je uitgebreider testen hoe de chat reageert, voeg dan toe **“Gebruik ook de 240 oefenvragen en houd 80 andere vragen apart voor de eindcontrole.”** Dat kost meer tijd. Je krijgt te zien welke antwoorden verbeterden en wat nog fout ging.
+
+## Wat is erbij gekomen?
+
+- **Je browser kiezen.** Op Windows kun je bijvoorbeeld zeggen “Open Opera en zet Hotmail in een nieuw tabblad”. De uitbreiding controleert het webadres en telt de tabbladen. Een inlogpagina wordt als zodanig gemeld. Je meldt je zelf aan.
+- **Hulp bij ingewikkelde vragen.** Vraag bijvoorbeeld “Maak alleen een plan voor een rapport met twee bronnen, een grafiek en een gesproken samenvatting”. Bij de uitgebreide installatie kan een tweede model de volgorde controleren. Een plan start geen programma’s.
+- **Modellen vergelijken op jouw computer.** Begin met tien opdrachten. De uitgebreide [modelproef](ai-beest/references/modelproef.md) telt er 500 per model, met 116 extra controles als je verder wilt testen. Je ziet welke kandidaat beter antwoordt op jouw soort vragen en hoeveel tijd dat kost. De proef kan uren duren.
+
+Wil je dit automatisch laten uitzoeken? Voeg deze zin toe aan het startbericht of het bericht voor een bestaande installatie.
+
+> Vergelijk eerst de geschikte modellen met een korte proef. Laat zien waar extra hulp echt iets oplevert. Vraag me voor een lange proef en zet alleen de functies aan die ik kies.
+
+De [uitgebreide versie](ai-beest/references/regie.md) vraagt meer voorbereiding. Je kunt op een laptop ook gewoon één model gebruiken. Je hebt voor chat en planning geen Windows of aparte server nodig.
 
 ## Wat wordt er gecontroleerd?
 
 **Vraag het in je eigen woorden.** Bij zichtbare pc-bediening op Windows kun je je lokale model laten uitzoeken wat je bedoelt. Probeer eens “Mag ik de kaarten van Google naast deze pagina hebben?” Het model kan dan Google Maps én een extra tabblad kiezen. Bij “Haal mijn webmail erbij” hoort het eerst te vragen welke dienst je gebruikt. Je hoeft geen lijst met commando’s te leren.
 
-Deze optie staat bij een nieuwe installatie uit. Vraag erom als je Chrome op je pc wilt bedienen. De assistent controleert eerst met [een korte proef](ai-beest/references/praktijk.md) of je eigen model het verschil begrijpt tussen iets vragen, uitleg willen en een opdracht intrekken. Dat kan per model verschillen. Bij twijfel kan de assistent doorvragen en een antwoord kan enkele seconden langer duren.
+Deze optie staat bij een nieuwe installatie uit. Vraag erom als je op Windows Chrome, Edge of Opera wilt bedienen. De assistent controleert eerst met [een korte proef](ai-beest/references/praktijk.md) of je eigen model het verschil begrijpt tussen iets vragen, uitleg willen en een opdracht intrekken. Dat kan per model verschillen. Bij twijfel kan de assistent doorvragen en een antwoord kan enkele seconden langer duren.
 
 - **De juiste hulp bij de vraag.** Probeer een kort antwoord, een lastige planning en daarna weer een kort antwoord. De assistent controleert welk model het werk deed en hoeveel tijd het wisselen kostte.
 - **Een antwoord dat je kunt gebruiken.** De assistent probeert onder meer rekenvragen, vertalingen met ‘niet’, code en gegevens uit een tekst met een misleidende zin.
-- **Echt geopend?** Als je voor zichtbare pc-bediening kiest, telt de tekst ‘geopend’ alleen mee als het juiste venster en webadres zijn gecontroleerd. Zonder koppeling hoort de chat dat aan te geven. De inbegrepen uitbreiding voor Chrome is voor Windows en vraagt aparte toestemming. Bij “Open Wikipedia in een nieuw tabblad” controleert ze zowel de adresbalk als het aantal tabbladen. Bij een onduidelijke bestemming hoort de assistent om uitleg te vragen.
+- **Echt geopend?** Als je voor zichtbare pc-bediening kiest, telt de tekst ‘geopend’ alleen mee als het juiste venster en webadres zijn gecontroleerd. Zonder koppeling hoort de chat dat aan te geven. Je kiest zelf of de assistent de pc mag bedienen. Voor handelingen zoals software installeren is apart akkoord nodig. Bij “Open Wikipedia in een nieuw tabblad” controleert ze zowel de adresbalk als het aantal tabbladen. Bij een onduidelijke bestemming hoort de assistent om uitleg te vragen.
 
 ## Wat zeg ik als de assistent me vragen stelt?
 
@@ -123,4 +135,4 @@ Installeer en test de gekozen functies na mijn akkoord.
 
 [De skill](ai-beest/SKILL.md) · [Installatie](ai-beest/references/installeren.md) · [Alle functies](ai-beest/references/modules.md) · [Modellen](ai-beest/references/modellen.md) · [Prestaties meten](ai-beest/references/meten.md) · [Bronsjablonen](ai-beest/references/broncode.md)
 
-De bronbestanden en de keuzelijst zitten in deze repository. Grote modellen, externe programma’s en stemmen worden apart opgehaald als je ervoor kiest en de licentie dat toelaat. De pakkettest gebruikt gesimuleerde systemen. De [praktijkproef](ai-beest/references/praktijk.md) helpt de assistent jouw eigen installatie te beoordelen. Een goede uitslag op één computer voorspelt de uitslag op een andere computer niet.
+De 108 fasen vormen een keuzelijst. De installatie gebruikt alleen de onderdelen die bij jouw wensen en computer passen. In de repository zitten ook 115 aanpasbare bronsjablonen. Grote modellen, externe programma’s en stemmen worden apart opgehaald als je ervoor kiest en de licentie dat toelaat. Je profiel, aanmeldingen en chatgeschiedenis horen buiten deze openbare map. De pakkettest gebruikt gesimuleerde systemen. De [praktijkproef](ai-beest/references/praktijk.md) helpt de assistent jouw eigen installatie te beoordelen. Een goede uitslag op één computer voorspelt de uitslag op een andere computer niet.

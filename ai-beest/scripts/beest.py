@@ -66,6 +66,8 @@ def phases():
     with (ROOT/'references/fasen.psv').open(encoding='utf-8-sig')as f: return list(csv.DictReader(f,delimiter='|'))
 def validate(p):
     if not isinstance(p,dict):raise ValueError('Een profiel is een JSON-object.')
+    if p.get('modelproef','kort') not in ('kort','volledig','extra'):raise ValueError('Kies een bekende modelproef.')
+    if p.get('browser','vragen') not in ('vragen','edge','opera','chrome','anders'):raise ValueError('Onbekende browservoorkeur.')
     if p.get('intake_nodig'):raise ValueError('Vraag eerst de eigen modelnamen en omvang, vul snel, diep en gewichten_gib in en verwijder intake_nodig.')
     posten=p.get('opslag_gib',{})
     if not isinstance(posten,dict)or not all(type(v)in (int,float) and 0<=v<=100000 for v in posten.values()):raise ValueError('Geef per aanvullende opslagpost de benodigde GiB.')
@@ -80,10 +82,23 @@ def validate(p):
         for k in ['snel','diep']:
             if not re.fullmatch(r'[\w][\w.-]*(?:/[\w][\w.-]*)?:[\w][\w.-]*',p.get(k,'')) or '..' in p[k] or any(t in p[k].lower() for t in ('cloud','latest')):raise ValueError('Geef een lokaal model met expliciete tag bij '+k)
         if not isinstance(p.get('gewichten_gib'),(int,float)) or not 0<p['gewichten_gib']<100000:raise ValueError('Meet de totale modelomvang.')
+def proefmodellen(p,ram,v,ruimte,fast,deep):
+    """Alternatieven per stuk. Voer geen extra download uit op basis van een schatting."""
+    if p['familie']!='abliterated' or p['netwerk']=='offline' or p['gebruik']!='prive':return []
+    opties=[
+        ('huihui_ai/gemma-4-abliterated:12b-qat',12,10,20,'planning en rekenherstel'),
+        ('huihui_ai/Qwen3.8-abliterated:27b-q3_K',18,15,30,'plancontrole en complexe taken'),
+        ('huihui_ai/qwen3.5-abliterated:9b-q8_0',12,12,16,'hogere precisie bij korte antwoorden'),
+        ('mesakh123/nemotron-3.5-bolt-abliterated:e4b',11,10,16,'doorvoer bij korte antwoorden')]
+    if p['doel']=='snel':opties=opties[-1:]
+    return [dict(model=m,extra_gib=g,proef=taak)for m,g,kaart,geheugen,taak in opties
+            if m not in (fast,deep) and ruimte>=g and ram>=geheugen and v>=kaart]
+
 def plan(p,h):
     validate(p)
     mods=sorted(set(['basis']+p['modules']),key=MODULES.index)
-    rows=phases();assert [int(r['nr']) for r in rows]==list(range(1,85))
+    rows=phases()
+    if [int(r['nr'])for r in rows]!=list(range(1,109)):raise ValueError('Onvolledige fasenlijst.')
     gpus=h['gpu'];ram=float(h['ram_gib']);free=float(h['vrij_gib'])
     g=max(gpus,key=lambda x:ram*.65 if x.get('gedeeld') else x['vram_gib'],default=None)
     if 'gpu_index' in p:
@@ -98,6 +113,11 @@ def plan(p,h):
     if free<10:blokkades.append('Te weinig vrije opslag voor een nieuwe standaardinstallatie.')
     if len(gpus)>1:note.append('VRAM wordt niet opgeteld. Bevestig actieve kaart, runtime en verdeling.')
     if p['gebruikers']>1:note.append('Meet gelijktijdige sessies en contextkosten per gebruiker. Start met één actieve inferentie.')
+    if 'pc' in mods:
+        if h['os']!='Windows':note.append('De Windows-hulpen zijn hier niet geschikt. Beoordeel een afzonderlijke ondersteunde pc-koppeling.')
+        elif p.get('browser','vragen') in ('opera','edge','chrome'):note.append('Controleer de gekozen browser op Windows vóór koppeling: '+p['browser'])
+        else:note.append('Vraag naar de gewenste browser. Gebruik geen vervangende browser zonder overleg.')
+    if p.get('modelproef') in ('volledig','extra'):note.append('Begroot de meettijd na een korte proef en bespreek welke modellen je wilt vergelijken.')
     if p['opstelling']=='gesplitst':note.append('Dit rapport hoort bij de modelhost. Meet de WebUI-host apart. Koppel via privéroute.')
     if vendor=='apple':note.append('Systeem en GPU delen RAM. Draai Ollama op de Mac buiten Docker.')
     if p['toegang']!='lokaal':note.append('Begin op loopback, verifieer HTTPS en toegang voordat je clients toevoegt.')
@@ -136,9 +156,11 @@ def plan(p,h):
     if p['familie']=='eigen':ctx=min(ctx,4096)
     if p['doel']=='kwaliteit' and v>=14:ctx=max(ctx,16384)
     required=[r for r in rows if set(r['modules'].split(','))&set(mods)]
+    kandidaten=[] if blokkades else proefmodellen(p,ram,v,ruimte-weight,fast,deep)
+    if kandidaten:note.append('Vergelijk optionele kandidaten één voor één. De extra ruimte staat los van de basistelling. Meet opnieuw na iedere download.')
     if set(mods)&set('beeld foto media audio muziek video blender'.split()):note.append('Media en renders na elkaar starten. Meet echte extra schijfruimte inclusief encoder, VAE en tijdelijke uitvoer.')
     if p['opstelling']=='gesplitst' and p['webui']=='docker':note.append('Gebruik een privéroute vanuit de container. Geen gepubliceerde Ollama-poort.')
-    return dict(schema=1,profiel=p,modules=mods,hardware=h,backend=backend,kaart=g,snel=fast,diep=deep,
+    return dict(schema=1,profiel=p,modules=mods,hardware=h,backend=backend,kaart=g,snel=fast,diep=deep,kandidaten=kandidaten,
        taalmodellen_gib_schatting=round(weight,2),overige_gib_schatting=round(extra,2),totaal_gib_schatting=round(extra+weight,2),resterend_gib=round(ruimte-weight,2),basiscontext=ctx,contextproeven=[ctx,ctx*2,ctx*4],keuzes=note,
        blokkades=blokkades,fasen=[int(r['nr']) for r in required],proeven=[int(r['nr'])for r in required if r['aanpak'].startswith(('proef ','toegang '))],
        status='Voorstel. Controleer rechten, versies, extra opslag en prestaties vóór ingebruikname.')

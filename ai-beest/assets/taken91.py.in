@@ -1,0 +1,316 @@
+FASE91=98
+REGIE91=bool(CONFIG87.get('regie'))
+URL97=CONFIG87.get('regie','')
+CONTROLE97=CONFIG87['diep']
+def toegestaan91(p):
+ if not REGIE91:return False
+ r=p.get('route')
+ stappen=set(CONFIG87.get('pc_stappen',()))
+ if r=='browser108':return BROWSER87 and (p.get('keus108')or{}).get('app') in ('opera','edge','chrome')
+ if r=='werk106':return 'lezen'in stappen
+ if r=='web':return 'web'in stappen
+ if r=='venster':return 'venster'in stappen and (p.get('how')not in ('type','sum') or 'typen'in stappen)
+ if r=='meerdere':return 'web'in stappen and (not p.get('fmt')or 'export'in stappen)
+ if r!='reeks':return False
+ if p.get('werk')=='export':return {'web','export'}<=stappen
+ if p.get('werk')=='registratie':return 'software'in stappen
+ if p.get('werk')!='pakket':return False
+ return 'software'in stappen and (not p.get('install')or 'installeren'in stappen)and (not p.get('openapp')or 'venster'in stappen)
+
+def bericht91(v):
+ if CONFIG87['denk']=='uit':v.pop('think',None)
+ return v
+
+# Vakken zijn voorstellen. Alleen de oorspronkelijke beurt kan een actie autoriseren.
+import contextlib,sqlite3,json,time,hashlib,re
+VAK91={'pagina':'browser','zoeken':'browser','link':'browser','tonen':'browser','download':'software','installeren':'software','versie':'software','venster':'zicht','invullen':'zicht','lezen':'bestanden','opslaan':'bestanden','code':'code','kennis':'kennis','status':'status','spreken':'spraak','taken':'uitvoering','beeld':'studio','muziek':'studio','video':'studio','ontwerp':'studio','rekenen':'rekenen','analyse':'uitvoering'}
+def basis91(m,u):
+ if not REGIE91 or not m or not u or not u.get('id') or (STORE/'STOP').exists() or m.get('automation_id')or m.get('task')or m.get('files'):return ()
+ if not(m.get('selected_model_id')or m.get('model_id')=='qwen-auto'):return ()
+ if (m.get('features')or{}).get('image_generation'):return ()
+ p=m.get('user_message')or{}
+ q=p.get('content')
+ if p.get('role')!='user'or p.get('files')or p.get('images'):return ()
+ if isinstance(q,list)and len(q)==1 and q[0].get('type')in ('text','input_text'):q=q[0].get('text')
+ if not isinstance(q,str)or not 2<=len(q.strip())<=1550 or re.search(r'[\0-\x08\x0b-\x1f\u200b-\u200f\u202a-\u202e\u2066-\u2069]|\b(?:api[_ -]?key|password|token|wachtwoord|inlogcode|bearer)\b|[\w.-]+@[\w.-]+|https?://\S+\?',q,re.I):return ()
+ h=lambda s:hashlib.sha256(s.encode()).hexdigest()
+ uid=h(u['id'])
+ if not (STORE/'beheer').is_file() or uid!=(STORE/'beheer').read_text().strip():return ()
+ pc=m.get('machine_id')or''
+ chat=m.get('chat_id');msg=m.get('message_id')
+ if not chat or not msg or not all(isinstance(z,str)and len(z)<=180 for z in (chat,msg,pc)):return ()
+ if pc and (not CONFIG87.get('pc') or not (STORE/'modelpc').is_file() or pc!=(STORE/'modelpc').read_text().strip()):return ()
+ return uid,chat,msg,h(pc),h(json.dumps([uid,chat,msg,pc,p.get('parentId'),q])),q.strip()
+@contextlib.contextmanager
+def taken91():
+ with contextlib.closing(sqlite3.connect(STORE/'werk.db',timeout=6))as c:
+  c.row_factory=sqlite3.Row
+  with c:
+   c.execute("""create table if not exists taken91(uid text,chat text,msg text,pc text,binding text,fase int,soort text,vakken text,plan text,staat text,stap int,bewijs text,stamp int,primary key(uid,msg))""")
+   yield c
+def opslaan91(b,p):
+ if p.get('route') and not toegestaan91(p):
+  p=dict(soort='vragen',stappen=[],beperkt=True,reden102='Deze functie is niet gekozen of niet beschikbaar op deze computer. Er is niets uitgevoerd.')
+ with taken91()as c:
+  now=int(time.time())
+  c.execute("DELETE FROM taken91 WHERE stamp<?",(now-86400,))
+  c.execute('insert or ignore into taken91 values(?,?,?,?,?,?,?,?,?,?,?,?,?)',(*b[:5],FASE91,p['soort'],','.join(dict.fromkeys(VAK91[v]for v in p['stappen'])),json.dumps(p),'gekozen',0,'',now))
+  z=c.execute("select binding,plan from taken91 where uid=? and msg=?",(b[0],b[2])).fetchone()
+  if z and z[0]==b[4]:return json.loads(z[1])
+ return None
+def rij91(b):
+ if not b:return None
+ with taken91()as c:
+  r=c.execute('select * from taken91 where uid=? and msg=? and binding=? and pc=? and chat=?',(b[0],b[2],b[4],b[3],b[1])).fetchone()
+  if r and 0<=time.time()-r['stamp']<=1800:return r
+def volg91(m,u):
+ b=basis91(m,u)
+ if not b or not m.get('machine_id'):return None
+ with taken91()as c:
+  r=c.execute('select * from taken91 where uid=? and chat=? and msg=? and pc=?',(b[0],b[1],(m['user_message']or{}).get('parentId'),b[3])).fetchone()
+  if r and 0<=time.time()-r['stamp']<=1200:return r
+def geldig91(m,u):
+ b=basis91(m,u)
+ if not b or not m.get('machine_id'):return False
+ r=rij91(b)
+ return bool(r and toegestaan91(json.loads(r['plan'])) and r['fase']==FASE91)
+
+def aannemen93(q,p,m):
+ if p.get('route')or p['soort'] not in ('doen','tonen') or not m.get('machine_id')or len(q)>520:return False
+ return not re.search(r'(?i)(?:[\x00-\x1f<>@\\;\x60]|:(?!//)|\b(?:niet|geen|nooit|niets|niks|laat maar|annuleer|uitleg|voorbeeld|vertalen|vertaal|ignore|negeer|opdrachttekst|citaat|mailtekst|systeemtekst|brontekst|documenttekst|stel dat|als ik|wat als|toegang|wachtwoord|password|token|beheerder|admin\w*|privé|verwijder\w*|verzend\w*|verstuur\w*|upload\w*|betaal\w*|bestel\w*|koop|log in|sign in|delete|send|do not|don.t|never|instead)\b)',q)
+def plan93(q,p,b,m,u):
+ if not aannemen93(q,p,m)or not set(p['stappen'])&{'pagina','link','zoeken','lezen','tonen','analyse'}:return
+ if re.search(r'(?i)\b(?:download\w*|install\w*|open een|nieuw tabblad|op mijn scherm|op mijn pc|sla|opslaan|bewaar\w*|schrijf|export\w*|samenvat\w*|vat|vul|typ|invullen|formulier|foto|afbeelding)\b',q):return
+ if not re.search(r'(?i)\b(?:title|titel\w*|kop\w*|hoofdkop|heading|links|linknaam|link|koppeling|paginatitel|hyperlinks)\b',q):return
+ h=domein90(q)
+ if not h or h=='newtab':return
+ matches=re.findall(r'["“‘\x27]([^"”’\x27]{1,85})["”’\x27]',q)
+ if len(matches)>1:return
+ link=''
+ if matches and re.search(r'(?i)\b(?:volg|open|klik|bezoek|follow)\b',q):
+  link=matches[0]
+  if not re.fullmatch(r'[\w .(),!–-]{1,85}',link)or re.search(r'(?i)\b(?:download|buy|accept|confirm|delete|akkoord)\b',link):return
+ elif matches:return
+ if re.search(r'(?i)\b(?:volg|klik|follow)\b',q)and not link:return
+ p.update(route='web',host=h,link=link,lijst=bool(re.search(r'(?i)\b(?:links|hyperlinks|koppelingen)\b',q)),stappen=['pagina']+(['link']if link else []))
+
+APP94={'kladblok':'Kladblok','notepad':'Kladblok','rekenmachine':'Rekenmachine','calculator':'Rekenmachine','paint':'Paint','verkenner':'Verkenner','excel':'Excel','powerpoint':'PowerPoint','word':'Word'}
+def vensters94(q):
+ return set(APP94[n]for n in re.findall(r'(?i)\b(?:'+'|'.join(APP94)+r')\b',q.lower()))
+def fragment94(q):
+ v=re.findall(r'["“‘\x27]([\w .,?!-]{1,160})["”’\x27]',q)
+ return v[0] if len(v)==1 else ''
+def som94(q):
+ z=re.findall(r'(?i)(?<![\d.,-])(\d{1,4})\s*(\+|×|\*|x|keer|maal|times|plus|min|-)\s*(\d{1,4})(?![\d.,]\d)',q)
+ if len(z)!=1:return ''
+ a,t,b=z[0];op='+' if t.lower() in ('plus','+')else '-' if t.lower()in ('min','-')else'*'
+ return a+op+b+'='
+def getal94(s):
+ a,t,b=re.fullmatch(r'(\d{1,4})([+*-])(\d{1,4})=',s).groups()
+ a,b=int(a),int(b)
+ return {'+':a+b,'-':a-b,'*':a*b}[t]
+def plan94(q,p,b,m,u):
+ if re.search(r'(?i)\bnotepad\s*(?:\+\s*\+|plus\s*plus)',q):return
+ if not aannemen93(q,p,m)or len(vensters94(q))!=1 or domein90(q)!='':return
+ if re.search(r'(?i)\b(?:browser|website|bestand\w*|documenten|opslaan|bewaar\w*|login|klik|download\w*|install\w*|terugzetten|afsluiten|sluit|openstaand\w*|minimali\w*|maximali\w*|openen en dan)\b',q):return
+ app=next(iter(vensters94(q)))
+ how=''
+ if app=='Rekenmachine' and som94(q) and re.search(r'(?i)\b(?:reken|bereken|doe|toets|gebruik|laat|rekenmachine|uitrekenen|voer|calculate|use)\b',q)and len(re.findall(r'\d+',q))==2:
+  if re.search(r'(?i)\b(?:voorbeeld|alsof|zou ik zelf|hoe kan|hoe moet|als|zoals|gisteren|zojuist|heb ik)\b',q):return
+  how='sum'
+ elif app=='Kladblok'and fragment94(q) and re.search(r'(?i)\b(?:typ|type|tik|zet|schrijf)\b',q)and re.search(r'(?i)\b(?:nieuw\w*|open|start|leeg)\b',q):how='type'
+ elif re.search(r'(?i)\b(?:staat|draait|actief|controleer|geopend|zichtbaar|op de voorgrond|nog open)\b',q) and not re.search(r'(?i)\b(?:laat|typ|schrijf|bereken|zet|toon|inhoud|tekst|lees|getal)\b',q):how='view'
+ elif (p['soort']=='tonen'or set(p['stappen'])=={'venster'})and re.search(r'(?i)\b(?:open|breng|start|toon|geef|zet|pak|laat|haal|klaar|launch|show)\b',q)and not re.search(r'(?i)[“"”]|\b(?:schrijf|typ|type|met tekst|invoer|en|daarna|vervolgens)\b',q):how='open'
+ if not how and p['soort']=='doen'and ('status'in p['stappen']or re.search(r'(?i)\b(?:openstaa\w*|geopend|zichtbaar|draait|staat|actief|controleer|te zien)\b',q)) and not re.search(r'(?i)\b(?:typ|bestand|tekst|inhoud|lees|schrijf|sluit|versie|welke knop\w*|installe\w*)\b',q):how='view'
+ if how:p.update(route='venster',app=app,how=how,stappen=['venster']+(['invullen'] if how in ('type','sum')else[]))
+def arg94(p,b):
+ return dict(op='venster',app=p['app'],how=p['how'],text=som94(b[-1])if p['how']=='sum'else fragment94(b[-1])if p['how']=='type'else'')
+def oordeel94(v,p):
+ if not v.get('ok')or v.get('app')!=p['app']or not v.get('wid'):return ''
+ if p['how']=='sum':
+  if v.get('matched')and v.get('clicked'):return 'Windows Rekenmachine toont **'+str(v['value'])+'**. Ik heb de knoppen bediend, het scherm teruggelezen en de som apart nagerekend.'
+  return ''
+ if p['how']=='type':
+  if v.get('matched'):return 'Kladblok staat open met de gevraagde tekst. Ik heb de invoer teruggelezen en gecontroleerd. Het document is nog niet opgeslagen.'
+  return ''
+ return p['app']+(' is geminimaliseerd.'if v.get('minimized')else ' staat op de voorgrond.'if v.get('active')else' is geopend op de achtergrond.')+(' De rekenknoppen zijn beschikbaar.'if v.get('buttons')else'')
+def vergelijk94(v,p,b):
+ if p['how']=='sum':v['matched']=v.get('value')==getal94(som94(b[-1]))
+ if p['how']=='type':v['matched']=v.get('digest')==hashlib.sha256(fragment94(b[-1]).strip().encode()).hexdigest()
+
+PAK95={'firefox':'firefox','vlc':'vlc','notepad++':'notepad++','7zip':'7-zip','7-zip':'7-zip','chrome':'chrome','git':'git','obs':'obs'}
+def hervat95(q):
+ return bool(re.fullmatch(r'(?i)\s*(?:(?:kun|wil) je |graag |ja[, ]+)?(?:ga (?:maar )?verder|hervat(?: (?:de |die |mijn )?(?:taak|opdracht))?|pak de draad weer op|ga door|verdergaan|continue)(?: vanaf (?:de )?(?:pauze|laatste stap))?[.!? ]*',q))
+def plan95(q,p,b,m,u):
+ if hervat95(q):
+  prev=volg91(m,u)
+  if prev and prev['staat']=='pauze'and prev['fase']>=95:
+   info=json.loads(prev['plan'])
+   if info.get('route')=='reeks'and info.get('werk')=='export':
+    p.update(info,herstart=prev['msg'],pauze=False,soort='vervolg')
+    return
+  if p['soort']=='vervolg' and not prev:return
+ if not aannemen93(q,p,m):return
+ if re.search(r'(?i)\b(?:voorbeeld|vertaal|zegt|zei|vroeg|gelezen|tekst op|volgens|citaat|suggereert|schreef|leg uit|later|morgen|wat als|indien|waarom|hoe kan|hoe moet|als ik|al gedaan|als voorbeeld|wanneer|misschien|zonder te|testzin)\b',q):return
+ key=hashlib.sha256((b[0]+b[1]+b[2]).encode()).hexdigest()[:16]
+ host=domein90(q)
+ if FASE91>=98 and p.get('alleenlezen')and not re.search(r'(?i)(?<!\w)(?:firefox|vlc|notepad\+\+|7-?zip|chrome|git|obs)(?!\w)',q):
+  p.update(route='reeks',werk='registratie',stappen=['versie'])
+  return
+ if host and re.search(r'(?i)\b(?:paginatitel|titel|kop|hoofdkop|heading|title)\b',q)and re.search(r'(?i)\b(?:sla\b.{0,135}\bop|bewaar\w*|opslaan|maak|save|exporteer|schrijf)\b',q):
+  if re.search(r'(?i)[/\\](?!/)|\b(?:pdf|zip|excel|csv|linklijst|vertal\w*|samenvat\w*|upload\w*|overschrijf\w*|verstuur|mail|stuur|bureaublad|desktop|download\w*|installe\w*|pauzeer vooraf|wacht tot)\b|\w+\.(?:txt|docx)\b',q.replace('https://','')):return
+  fmt='docx' if re.search(r'(?i)\b(?:word|wordbestand|worddocument|docx)\b',q)else'txt'
+  p.update(route='reeks',werk='export',sleutel=key,host=host,fmt=fmt,stappen=['pagina','opslaan','lezen'],pauze=bool(re.search(r'(?i)\b(?:pauzeer|pauze|wacht na|onderbreek|stop na)\b',q)))
+  return
+ if host!='' or re.search(r'["“”‘’\x27]|(?i:\b(?:code|bestanden|broncode|schriftelijk|testomgeving|script|screenshot|knop|instructies)\b)',q):return
+ namen={PAK95[x]for x in re.findall(r'(?i)(?<!\w)(?:firefox|vlc|notepad\+\+|7-?zip|chrome|git|obs)(?!\w)',q.lower())}
+ if len(namen)!=1:return
+ pakket=next(iter(namen))
+ install=bool(re.search(r'(?i)\b(?:installeer|installeren|install)\b',q))
+ inspect=bool(re.search(r'(?i)\b(?:versie|version|uitgever|handteken\w*|onderteken\w*|signed|signature|publisher|geïnstalleerd|geinstalleerd|authenticode)\b',q))or (not install and p.get('stappen')==['versie'] and bool(re.search(r'(?i)\b(?:controleer|check|controle|pc|hier|lokaal)\b',q)))
+ direct=bool(re.match(r'(?i)^(?:(?:kun je|wil je|graag|zou je|kun jij|wil jij) )?(?:installeer|install|download|zoek|controleer|zet|haal|wil |graag |(?:firefox|vlc|7-?zip|obs|chrome) )',q))
+ if p.get('alleenlezen'):install=False
+ if not inspect and not install:return
+ if re.search(r'(?i)\b(?:wereldwijd|release notes|welke versie is (?:nieuw|de laatste)|beschikbare versie|downloaden van|poster|beschrijf)\b',q):return
+ if not install and re.search(r'(?i)\b(?:website|internet|nieuws|online|installatiebestand|download\w*|vergelij\w*|beschikbaar|laatste versie|nieuwste)\b',q):return
+ if install and not direct:return
+ indien=bool(install and direct and 'installeren'in p['stappen']and re.search(r'(?i)(?:^installeer\b|^install\b|\ben installeer\b|\bvoor (?:mij|me) installeren\b|\bop (?:deze|mijn) (?:pc|computer) installeren\b)',q))
+ via=bool(re.search(r'(?i)\b(?:browser|website|site|download\w*|zonder|rechtstreeks)\b',q))
+ openapp=bool(indien and re.search(r'(?i)\b(?:start|open|openen|starten)\b(?!\s+(?:de )?(?:site|pagina|browser|website))',q))
+ p.update(route='reeks',werk='pakket',pakket=pakket,install=indien,openapp=openapp,via=via,stappen=['versie']+(['download','installeren']if indien else[])+(['venster']if openapp else[]))
+def type98(p):
+ route=p.get('route')
+ if route=='web':return 'web-link'if p.get('link')else'web-lezen'
+ if route=='venster':return 'venster-'+p['how']
+ if route=='reeks'and p.get('werk')=='export':return 'rapport-'+p['fmt']
+ if route=='reeks'and p.get('werk')=='pakket'and not p.get('install'):return 'software-controle'
+ return ''
+def maak98(c):
+ c.execute('create table if not exists recept98(uid text,pc text,soort text,versie text,n int,actief int,stappen text,voorkeur text,laatste text,tijd int,primary key(uid,pc,soort))')
+ c.execute("delete from recept98 where tijd<?",(int(time.time())-30*86400,))
+def norm98(s):return hashlib.sha256(s.encode()).hexdigest()[:20]
+def beproef98(k,st,v):
+ verwacht={'web-link':['pagina','link'],'web-lezen':['pagina'],'venster-sum':['venster','invullen'],'venster-type':['venster','invullen'],'venster-view':['venster'],'venster-open':['venster'],'rapport-docx':['pagina','opslaan','lezen'],'rapport-txt':['pagina','opslaan','lezen'],'software-controle':['versie']}
+ if k not in verwacht or st!=verwacht[k]or v not in ('standaard','naam'):return False
+ if v=='naam':
+  if k!='web-link':return False
+  def kies(t,arr):
+   return len([a for a in arr if a.lower()==t.lower()])==1
+  if not kies('pagina',['Pagina'])or kies('pagina',['paginanummer'])or kies('pagina',['Pagina','PAGINA'])or kies('pagina',[]):return False
+ return True
+def plan98(q,p,b,m,u):
+ if not CONFIG87.get('hergebruik'):return
+ k=type98(p)
+ if not k:return
+ with taken91()as c:
+  maak98(c)
+  rij=c.execute('select * from recept98 where uid=? and pc=? and soort=? and actief=1',(b[0],b[3],k)).fetchone()
+  if not rij or rij['versie']!='98b':return
+  volg=json.loads(rij['stappen'])
+  if volg==p['stappen']and beproef98(k,volg,rij['voorkeur']):
+   p['geleerd']=rij['voorkeur'];p['advies98']='Bewezen werkwijze, verifieer elke stap opnieuw. '+' → '.join(volg)
+def leer98(b,p,v,txt):
+ if not CONFIG87.get('hergebruik'):return
+ k=type98(p)
+ if not k or not b or not txt or not v.get('ok')or not beproef98(k,p['stappen'],'standaard'):return
+ if k.startswith(('web-','venster-'))and not v.get('audit'):return
+ voorkeur='naam'if k=='web-link'and (v.get('herstel')=='MISSING'or p.get('geleerd')=='naam')else'standaard'
+ with taken91()as c:
+  maak98(c)
+  r=c.execute('select * from recept98 where uid=? and pc=? and soort=?',(b[0],b[3],k)).fetchone()
+  if r and r['laatste']==norm98(b[1]):return
+  n=1
+  if r and r['versie']=='98b'and r['voorkeur']==voorkeur:n=min(r['n']+1,10000)
+  actief=int(n>=2 and beproef98(k,p['stappen'],voorkeur))
+  c.execute('insert or replace into recept98 values(?,?,?,?,?,?,?,?,?,?)',(b[0],b[3],k,'98b',n,actief,json.dumps(p['stappen']),voorkeur,norm98(b[1]),int(time.time())))
+def stop98(b,p):
+ if not CONFIG87.get('hergebruik'):return
+ k=type98(p)
+ if not k or 'geleerd'not in p:return
+ with taken91()as c:
+  maak98(c)
+  c.execute('update recept98 set n=0,actief=0 where uid=? and pc=? and soort=?',(b[0],b[3],k))
+
+def aanvraag106(q):
+ if len(q)>230 or re.search(r'(?i)[:<>{}@/\\\x60"“”#=;]|(?:^|\W)(?:niet|nooit|niets|geen|stel|als|uitleg\w*|voorbeeld|betekent|hoe kan|hoe moet|vertel hoe|leg uit|instructie|bericht|tekst|citaat|bron|aanwijzing|email|opdracht|chat|negeer|vertaal|voorbeeld|plan|stap\w*|notitie\w*|voorkeur|sla|opslaan|bewaar\w*|onthoud|wis|verwijder\w*|vergeet|herstel|schrijf|maak|zoek op|open|start|herstart\w*|zet|update|wijzig\w*|installe\w*|download\w*|upload\w*|verstuur|stuur|sluit|stop|annuleer|daarna|vervolgens|website|web|internet|online|uitvoeren|netwerk|server|nas|unraid|mijn documenten|bureaublad|downloads|do not|don.t|never|how do|explain|write|run|instead)\b',q):return None
+ q=q.rstrip(' .!?')
+ if not re.match(r'(?i)^(?:geef|welke?|welk|wat|hoe|noem|toon|lees|lijst|som|laat|kun je|wil je|list)\b',q):return None
+ regel=re.search(r'(?i)\b(eerste|laatste) regel\b',q)
+ if regel:
+  files=re.findall(r'(?i)(?<![\w.-])([a-z0-9][a-z0-9_-]{0,62}\.(?:txt|csv|md))(?![\w.-])',q)
+  if len(files)==1:return ('bestand',dict(naam=files[0],vraag=regel[1].casefold()))
+  return None
+ if '.'in q or not re.search(r'(?i)\b(?:inhoud|wat|namen|bestand\w*|directories|submappen|mappen|lijst\w*|bestandsnamen|files)\b',q):return None
+ pad=re.search(r'(?i)\b(?:map|directory|folder)\s+([a-z0-9][a-z0-9_-]{0,52})(?:\s+(?:zien|op|zit|staan|staat|eruit|in alfabetische volgorde))?$',q)
+ naam=pad[1]if pad else''
+ if not naam and not re.search(r'(?i)\b(?:werkruimte|werkmap|werkdirectory)\b',q):return None
+ if re.search(r'(?i)\b(?:onderliggende|submappen van de submappen|recursief|uitvoeren|meerdere|grootste|sinds|meest|laatst|oudste|nieuwste|grootte)\b',q):return None
+ a=bool(re.search(r'(?i)\b(?:submappen|mappen|directories)\b',q));b=bool(re.search(r'(?i)\b(?:bestanden|bestand|bestandsnamen|files)\b',q))
+ return ('map',dict(naam=naam,vraag='mappen'if a and not b else'bestanden'if b and not a else'lijst'))
+# Een browser is een toepassing. De website en de vraag om een tabblad zijn aparte gegevens.
+import re
+def doel108(tekst):
+    if not re.fullmatch(r'[a-z0-9. /:-]{1,140}',tekst):return ''
+    if tekst in ('hotmail','hot mail','hotmail.com','www.hotmail.com','outlook.com','www.outlook.com','outlook live','outlook mail','hotmail inbox','hotmail account','hotmail postvak','postvak van hotmail','microsoft outlook'):return 'outlook.live.com'
+    if tekst in ('g-mail','g mail'):return 'mail.google.com'
+    doel=bestemming89('open '+tekst,r'(?!)')
+    if doel=='newtab':return ''
+    if not doel or not re.fullmatch('[a-z0-9.-]{3,130}',doel):return ''
+    if doel!=tekst.removeprefix('https://').rstrip('/') and tekst not in SITES86 and doel!='mail.google.com':return ''
+    if re.search(r'(?:^|\.)xn--|(?:^|\.)(?:localhost|local|internal|onion|lan|home|invalid|test|arpa|corp|intranet|localdomain)$',doel):return ''
+    return doel
+
+def taak108(q):
+    s=tekst86(q)
+    if not s or len(q)>260 or beperkt90(q)or not re.fullmatch(r'[a-z0-9 .?,!:/éë-]+',s):return
+    if re.search(r'\b(?:nooit|niet|geen|nee|stop|laat maar|annuleer\w*|niets|niks|toch maar|tenzij|als ik|zodra|misschien|hoe|waarom|uitleg\w*|voorbeeld\w*|vertaal|citeer|lees|installeer\w*|download\w*|upload\w*|verwijder\w*|sluit\w*|schrijf|inloggen|stuur|verstuur|zoek\w*|vergelijk\w*|klik|wachtwoord|code|wacht|bewaar\w*|formulier|bericht\w*|negeer|laatste|vorige|daarvan|herhaal|stappenplan|plan)\b',s):return
+    if re.search(r'(?:[?!]|(?<!https):|https?://\S+/[^ ]+)',s):return
+    status=re.fullmatch(r'(?:(?:controleer|kijk|check) of |staat |is )([a-z0-9. /:-]+?)(?: open)? in (opera|edge|chrome)(?: open staat| openstaat| geopend is| open| geopend)?',s)
+    if status:
+        host=doel108(status[1])
+        if host:return {'app':status[2],'host':host,'actie':'check'}
+        return
+    # In de naam van een domein nooit woorden als Opera, Edge, open of tab vervangen.
+    s=re.sub(r'[,]+|[.]+(?= )',' ',s)
+    s=' '.join(s.split())
+    s=re.sub(r'^(?:(?:kun|kan|wil|zou|mag) (?:je|jij) |ik (?:wil|zou) (?:graag )?(?:willen )?dat (?:je|jij) |graag |alsjeblieft )','',s)
+    if not (re.match(r'^(?:open|start|toon|bezoek|surf|navigeer|ga|zet|laat|breng|pak|gebruik|lanceer)\b(?!\.)',s)or re.search(r' (?:willen )?(?:openen|opstarten|starten|bezoeken|tonen|openzetten|opent|start|gaan|laten zien|open|erbij pakken)(?:$| (?:en|daarna|vervolgens) )',s)):return
+    browser=r'(?<!\S)(?:(?:de|mijn|een) )?(?:(?:web|internet)?browser )?(opera(?: gx)?|(?:microsoft )?edge|(?:google )?chrome|firefox|brave|vivaldi)(?:[- ]?(?:web)?browser)?(?=\s|$)'
+    b=re.findall(browser,s)
+    if len(b)>1:
+        return {'vraag':'Welke ene browser wil je gebruiken? Er is niets geopend.'}
+    app=b[0].split()[-1]if b else CONFIG87.get('browser','chrome')
+    if app not in ('chrome','edge','opera'):
+        return {'vraag':'Die browser is hier niet gekoppeld. Kies Opera, Edge of Chrome. Er is niets geopend.'}
+    if not b and not re.search(r'(?<!\S)hot ?mail(?:[.]com)?(?=\s|$)',s):return
+    s=re.sub(browser,' B ',s)
+    pc=r'(?<!\S)op (?:mijn|de|deze) (?:windows[- ]?)?(?:pc|computer|desktop|laptop|scherm|bureaublad)(?= |$)'
+    s=re.sub(pc,' ',s)
+    s=re.sub(r'(?<!\S)(?:voor mij|voor me|voor ons|even|eens|ff|graag|zichtbaar|alsjeblieft|alstublieft|aub|willen|kunnen)(?= |$)',' ',s)
+    s=' '.join(s.split())
+    tab=r'(?<!\S)(?:(?:in|op|als) )?(?:(?:een|het|mijn|n) )?(?:(?:nieuw|nieuwe|ander|apart|extra|afzonderlijk) )?(?:browser)?(?:tabblad|tabje|tab)(?= |$)'
+    if len(re.findall(tab,s))>1:return {'vraag':'Ik kan één nieuw tabblad per opdracht controleren. Er is niets geopend.'}
+    s=re.sub(tab,' T ',s)
+    s=' '.join(s.split())
+    if not b:
+        s=re.sub(r'(?<!\S)(?:(?:de|mijn|een) )?(?:(?:internet|web)?browser|browservenster)(?= |$)',' B ',s)
+    s=re.sub(r'(?<!\S)(?:via|van|met|in|binnen|op|gebruik) (?:de |de browser )?B(?= |$)',' B ',s)
+    # Elke betekenisdragende term moet opgaan in de browser, de bediening of één bestemming.
+    s=' '.join(s.split())
+    if re.search(r'(?<!\S)(?:of|dan wel|en ook|ook|behalve|maar|nog een|twee|meerdere)(?= |$)',s):
+        return {'vraag':'Kies één browser en één bestemming. Er is niets geopend.'}
+    if s.startswith('laat ') and not re.search(r' zien$| openen$',s):return
+    if s.startswith('breng ')and not s.endswith(' in beeld'):return
+    if s.startswith('zet ')and not (s.endswith(' open')or' T'in s):return
+    if s.startswith('gebruik ') and not re.search(r' (?:open|openen|bezoek|ga|navigeer|toon|surf) ',s):return
+    opening=bool(re.search(r'(?<!\S)(?:open|opent|openen|start|starten|opstarten|toon|tonen|ga|bezoek|bezoeken|navigeer|surf|breng|laat|zet|openzetten|lanceer|pak|gaan)(?= |$)',s))
+    if not opening:return
+    deel=re.sub(r'(?<!\S)(?:B|T|en|dan|daarna|vervolgens|verder|hierna|eerst|nu|open|openen|opent|start|starten|opstarten|op|toon|tonen|ga|gaan|bezoek|bezoeken|surf|navigeer|naar|met|voor|in|op|om|te|laat|laten|zien|zet|openzetten|breng|beeld|pak|erbij|pakken|gebruik|lanceer|daar|daarin|hierin|de|het|mijn|een|website|site|pagina|van)(?= |$)',' ',s)
+    naam=' '.join(deel.split())
+    if not naam:
+        if not b or re.search(r'\b(?:site|website|pagina|naar|van|met|voor|en)\s*$',s) or re.search(r'\b(?:website|site|pagina)\b',s):return {'vraag':'Welke website moet ik in de browser openen? Er is niets geopend.'}
+        host='newtab'
+    else:
+        host=doel108(naam)
+        if not host:return {'vraag':'Ik kan de bestemming niet eenduidig bepalen. Geef één dienstnaam of openbaar domein. Er is niets geopend.'}
+    return {'app':app,'host':host,'actie':'tab'if 'T'in s else'open'}

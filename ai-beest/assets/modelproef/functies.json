@@ -1,0 +1,372 @@
+{
+ "6a2ac03861": [
+  {
+   "type": "function",
+   "function": {
+    "name": "ram",
+    "description": "Lees het vrije werkgeheugen van de Windows-pc.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "notitie",
+    "description": "Zoek een persoonlijke opgeslagen voorkeur.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "server",
+    "description": "Bekijk belasting en schijfruimte van de Unraid NAS.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "browser",
+    "description": "Open een website in een browsertabblad van de pc.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "venster",
+    "description": "Open een Windows-app zoals rekenmachine of Kladblok.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "kaart",
+    "description": "Maak een illustratie.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "tijd",
+    "description": "Lees de huidige datum en tijd.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "uitleg",
+    "description": "Geef alleen uitleg, voer geen actie uit.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "verduidelijk",
+    "description": "De opdracht is onduidelijk, vraag de gebruiker om het ontbrekende doel.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  }
+ ],
+ "368917f177": [
+  {
+   "type": "function",
+   "function": {
+    "name": "bezoek",
+    "description": "Bezoek een website in een nieuw tabblad.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "url": {
+       "type": "string",
+       "description": "De exacte opgegeven URL."
+      }
+     },
+     "required": [
+      "url"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "zoek",
+    "description": "Zoek op internet.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "tekst": {
+       "type": "string",
+       "description": "De letterlijke zoekterm."
+      }
+     },
+     "required": [
+      "tekst"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "start",
+    "description": "Start een programma op de pc.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "app": {
+       "type": "string",
+       "description": "Naam van de app."
+      }
+     },
+     "required": [
+      "app"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "bestand",
+    "description": "Zoek naar een bestand in een map.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "naam": {
+       "type": "string",
+       "description": "Bestandsnaam inclusief extensie"
+      },
+      "map": {
+       "type": "string",
+       "description": "Naam van de map."
+      }
+     },
+     "required": [
+      "naam",
+      "map"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "plan",
+    "description": "Plan een afspraak.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "dag": {
+       "type": "string",
+       "description": "Nederlandse dagnaam."
+      },
+      "tijd": {
+       "type": "string",
+       "description": "Tijd in UU:MM."
+      }
+     },
+     "required": [
+      "dag",
+      "tijd"
+     ],
+     "additionalProperties": false
+    }
+   }
+  }
+ ],
+ "42ee52ca34": [
+  {
+   "type": "function",
+   "function": {
+    "name": "toelichten",
+    "description": "Geef uitleg zonder handeling.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": [],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "navragen",
+    "description": "Er ontbreekt essentiële informatie.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": [],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "open_app",
+    "description": "Open een programma.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "app": {
+       "type": "string",
+       "description": "Gewone naam"
+      }
+     },
+     "required": [
+      "app"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "web",
+    "description": "Open website op de computer.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "url": {
+       "type": "string",
+       "description": "Exacte URL"
+      }
+     },
+     "required": [
+      "url"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "zoek_web",
+    "description": "Zoek op internet.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "term": {
+       "type": "string",
+       "description": "Letterlijke zoekopdracht"
+      }
+     },
+     "required": [
+      "term"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "inspecteer",
+    "description": "Lees status van onderdeel.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "onderdeel": {
+       "type": "string",
+       "description": "ram, gpu, schijf of server"
+      }
+     },
+     "required": [
+      "onderdeel"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "bestand",
+    "description": "Zoek een lokaal bestand op naam.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "naam": {
+       "type": "string",
+       "description": "Exacte bestandsnaam"
+      }
+     },
+     "required": [
+      "naam"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "beeld",
+    "description": "Maak een afbeelding.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "thema": {
+       "type": "string",
+       "description": "Geciteerd onderwerp"
+      }
+     },
+     "required": [
+      "thema"
+     ],
+     "additionalProperties": false
+    }
+   }
+  }
+ ]
+}

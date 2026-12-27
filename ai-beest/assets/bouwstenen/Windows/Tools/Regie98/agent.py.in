@@ -1,0 +1,47 @@
+import json,sys,base64,re,subprocess,os
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent))
+STAPPEN=__PC_STAPPEN__
+def vraag(bericht):
+ import ctypes
+ # Standaardknop Nee. Geen opdracht bij ontbrekend interactief bureaublad.
+ return os.name=='nt' and ctypes.windll.user32.MessageBoxW(None,bericht,'AI-Beest op deze pc',0x124)==6
+def run(v):
+ op=v.get('op')
+ stap=v.get('step')
+ if op=='web':mag='web'in STAPPEN
+ elif op=='venster':mag='venster'in STAPPEN and (v.get('how')not in ('sum','type')or 'typen'in STAPPEN)
+ elif op=='recept':
+  mag=('export'in STAPPEN if stap in ('save','check')else 'software'in STAPPEN)
+  if stap in ('browserinstall','install'):mag=mag and 'installeren'in STAPPEN
+  if stap=='open':mag=mag and 'venster'in STAPPEN
+ else:mag=False
+ if not mag:return dict(ok=False,reason='BLOCK')
+ if op=='recept'and stap in ('save','open','install','browserinstall'):
+  actie={'save':'Nieuw bestand bewaren in de map Uitvoer','open':'Programma openen','install':'Programma installeren via WinGet','browserinstall':'Installatie via de browser starten'}[stap]
+  if not vraag(actie+' — '+str(v.get('pakket',v.get('fmt','')))[:50]+'?'):return dict(ok=False,reason='BLOCK')
+ if op=='venster'and v.get('how')in ('open','type','sum'):
+  if not vraag('Venster openen of bedienen — '+str(v.get('app',''))[:40]+' '+str(v.get('text',''))[:160]+'?'):return dict(ok=False,reason='BLOCK')
+ op=v.get('op')
+ if op=='web':
+  if not re.fullmatch('[a-z0-9.-]{3,130}',v['host']) or len(v.get('link',''))>85:raise ValueError()
+  arg=base64.urlsafe_b64encode(json.dumps(v).encode()).decode()
+  r=subprocess.run([r'C:\Program Files\nodejs\node.exe',str(Path(__file__).parent/'inspect.mjs'),arg],capture_output=True,timeout=37,cwd=str(Path(__file__).parent),env={k:z for k,z in os.environ.items()if k.upper()not in ('NODE_OPTIONS','NODE_PATH','NODE_TLS_REJECT_UNAUTHORIZED')})
+  return json.loads(r.stdout.decode('utf-8-sig').strip().splitlines()[-1])
+ if op=='venster':
+  import window
+  return window.run(v)
+ if op=='recept':
+  import recept
+  return recept.run(v)
+ return {'ok':False,'reason':'BLOCK'}
+if __name__=='__main__':
+ payload={}
+ try:
+  payload=json.loads(base64.urlsafe_b64decode(sys.argv[1]))
+  if not re.fullmatch('[0-9a-f]{24}',payload['k']):raise ValueError()
+  res=run(payload)
+  res['k']=payload['k']
+ except subprocess.TimeoutExpired:res={'ok':False,'reason':'TIME','k':payload.get('k','')}
+ except Exception as e:res={'ok':False,'reason':'LOCAL','k':payload.get('k','')}
+ print('WERK98_'+base64.urlsafe_b64encode(json.dumps(res,ensure_ascii=True).encode()).decode()+'_EIND98')

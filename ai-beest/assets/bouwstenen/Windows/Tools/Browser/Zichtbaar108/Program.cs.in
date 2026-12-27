@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+
+// Opent één gecontroleerd browsertabblad. Geen script, download, toetsen of pagina-inhoud.
+internal static class Program {
+
+    static string App="", Browser="";
+    static readonly bool Enabled=__PC_VENSTER__;
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr hwnd,string text,string title,uint flags);
+    [DllImport("wintrust.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int WinVerifyTrust(IntPtr hwnd,ref Guid action,ref Trust data);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct TargetFile {
+        public uint Size;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Name;
+        public IntPtr Handle,Subject;
+    }
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Trust {
+        public uint Size;
+        public IntPtr Callback,Data;
+        public uint UI,Revocation,Choice;
+        public IntPtr File;
+        public uint State;
+        public IntPtr StateData,Url;
+        public uint Flags,Context;
+        public IntPtr Signature;
+    }
+    static bool Valid(){
+        string expected=Browser switch{"opera"=>"Opera Norway AS","chrome"=>"Google LLC","edge"=>"Microsoft Corporation",_=>""};
+        if(expected==""||!File.Exists(App))return false;
+        for(var f=new FileInfo(App).Directory;f!=null;f=f.Parent)if(f.Attributes.HasFlag(FileAttributes.ReparsePoint))return false;
+        if(File.GetAttributes(App).HasFlag(FileAttributes.ReparsePoint))return false;
+        var file=new TargetFile{Size=(uint)Marshal.SizeOf<TargetFile>(),Name=App};
+        IntPtr p=Marshal.AllocHGlobal((int)file.Size);
+        Marshal.StructureToPtr(file,p,false);
+        try{
+            var data=new Trust{Size=(uint)Marshal.SizeOf<Trust>(),UI=2,Choice=1,File=p,Flags=0x1000};
+            var action=new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
+            if(WinVerifyTrust(new IntPtr(-1),ref action,ref data)!=0)return false;
+            using var cert=new X509Certificate2(X509Certificate.CreateFromSignedFile(App));
+            return cert.GetNameInfo(X509NameType.SimpleName,false)==expected;
+        }finally{Marshal.DestroyStructure<TargetFile>(p);Marshal.FreeHGlobal(p);}
+    }
+    static string PathFor(string b)=>b switch {
+        "opera"=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Programs\Opera\opera.exe"),
+        "chrome"=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Google\Chrome\Application\chrome.exe"),
+        "edge"=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),@"Microsoft\Edge\Application\msedge.exe"),
+        _=>""
+    };
+    delegate bool Visit(IntPtr h, IntPtr param);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visit cb,IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int cmd);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,StringBuilder s,int n);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SetProp(IntPtr hwnd,string key,IntPtr value);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetProp(IntPtr hwnd,string key);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int result,int size);
+    static bool Visible(IntPtr h)=>IsWindowVisible(h)&&!IsIconic(h)&&(DwmGetWindowAttribute(h,14,out var masked,4)!=0||masked==0);
+    static List<IntPtr> Windows(){
+        List<IntPtr> found=new();
+        EnumWindows((h,_)=>{
+            if(!IsWindowVisible(h))return true;
+            StringBuilder type=new(80);
+            GetClassName(h,type,type.Capacity);
+            if(type.ToString()!="Chrome_WidgetWin_1")return true;
+            try {
+                GetWindowThreadProcessId(h,out int pid);
+                using var proc=Process.GetProcessById(pid);
+                if(string.Equals(proc.MainModule?.FileName,App,StringComparison.OrdinalIgnoreCase))found.Add(h);
+            } catch {}
+            return true;
+        },IntPtr.Zero);
+        return found;
+    }
+    // Alleen de tabstrook. Lees geen titels of webinhoud.
+    static int TabCount(IntPtr h){
+        try {
+            var root=AutomationElement.FromHandle(h);
+            var q=new Queue<(AutomationElement el,int depth)>();
+            var walker=TreeWalker.ControlViewWalker;
+            q.Enqueue((root,0));
+            int tabs=0,nodes=0;
+            while(q.Count!=0){
+                if(++nodes>420)return -1;
+                var (el,depth)=q.Dequeue();
+                var kind=el.Current.ControlType;
+                if(kind==ControlType.TabItem){tabs++;continue;}
+                if(kind==ControlType.Document||kind==ControlType.List||kind==ControlType.Menu||
+                   kind==ControlType.Tree||kind==ControlType.Edit||kind==ControlType.Button||
+                   kind==ControlType.Text||kind==ControlType.Hyperlink||kind==ControlType.DataGrid||
+                   kind==ControlType.ToolBar||depth>=19)continue;
+                var child=walker.GetFirstChild(el);
+                for(int n=0;child!=null;n++){
+                    if(n>=240)return -1;
+                    q.Enqueue((child,depth+1));
+                    child=walker.GetNextSibling(child);
+                }
+            }
+            return tabs>0?tabs:-1;
+        }catch{return -1;}
+    }
+    static string? Address(IntPtr h){
+        // Alleen de browserbalk. Doorzoek nooit documenten, tabtitels of formulieren.
+        var root=AutomationElement.FromHandle(h);
+        var q=new Queue<(AutomationElement el,int depth)>();
+        q.Enqueue((root,0));int count=0;
+        var walker=TreeWalker.ControlViewWalker;
+        while(q.Count!=0&&count++<160){
+            var (el,depth)=q.Dequeue();
+            var kind=el.Current.ControlType;
+            if(kind==ControlType.Document||kind==ControlType.TabItem||kind==ControlType.List||kind==ControlType.Menu||kind==ControlType.Tree)continue;
+            if(kind==ControlType.Edit){
+                if(el.Current.IsOffscreen||el.Current.IsPassword)continue;
+                if(Browser=="opera" && el.Current.ClassName=="AddressBarView"){
+                    // Het zichtbare adres staat in het geneste tekstveld, niet in de werkbalkcontainer.
+                    var box=el.FindFirst(TreeScope.Descendants,new AndCondition(
+                        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
+                        new PropertyCondition(AutomationElement.ClassNameProperty,"AddressTextfieldView")));
+                    if(box!=null && !box.Current.IsOffscreen && !box.Current.IsPassword &&
+                       box.TryGetCurrentPattern(ValuePattern.Pattern,out var vp))return ((ValuePattern)vp).Current.Value.Trim();
+                    continue;
+                }
+                if(((Browser=="opera" && el.Current.ClassName=="AddressBarView") || el.Current.ClassName=="Chrome_OmniboxView" || Regex.IsMatch(el.Current.Name,@"(?i)^(?:address and search bar|adres- en zoekbalk|adresbalk|adress- und suchleiste)$"))
+                    &&el.TryGetCurrentPattern(ValuePattern.Pattern,out var pat))
+                    return ((ValuePattern)pat).Current.Value.Trim();
+                continue;
+            }
+            if(depth>19||kind==ControlType.Button||kind==ControlType.Text||kind==ControlType.Tab||kind==ControlType.Hyperlink||kind==ControlType.DataGrid)continue;
+            var child=walker.GetFirstChild(el);
+            for(int i=0;child!=null&&i<42;i++){
+                q.Enqueue((child,depth+1));
+                child=walker.GetNextSibling(child);
+            }
+        }
+        return null;
+    }
+    static string Check(IntPtr h,string target){
+        if(!Visible(h))return "";
+        string? address;
+        try{address=Address(h);}catch{return "";}
+        return Classify(address,target);
+    }
+    static string Classify(string? address,string target){
+        if(address==null)return "";
+        if(target=="newtab")return address is "" or "chrome://newtab/" or "chrome://new-tab-page/" or "about:blank" or "opera://startpage/" or "opera://newtab/" or "edge://newtab/"?"OK":"";
+        if(string.IsNullOrEmpty(address)||address.StartsWith("http://",StringComparison.OrdinalIgnoreCase))return "";
+        // De adresbalk kan het protocol vooraan verbergen. Een URL verderop in
+        // een terugkeerparameter is geen protocol van de zichtbare pagina.
+        string full=Regex.IsMatch(address,@"\A[a-zA-Z][a-zA-Z0-9+.-]*:")?address:"https://"+address;
+        if(!Uri.TryCreate(full,UriKind.Absolute,out var uri) || uri.Scheme!="https" || !uri.IsDefaultPort||uri.UserInfo!="")return "";
+        string domain=uri.IdnHost.ToLowerInvariant();
+        if(target=="outlook.live.com" && domain is "www.microsoft.com" or "www.microsoft365.com" && uri.AbsolutePath.Contains("outlook",StringComparison.OrdinalIgnoreCase))return "WELCOME";
+        if(domain==target||"www."+domain==target||"www."+target==domain)return "OK";
+        if(domain=="accounts.google.com"&&target is "mail.google.com" or "drive.google.com" or "calendar.google.com" or "docs.google.com")return "LOGIN";
+        if(domain is "login.live.com" or "login.microsoftonline.com" &&target=="outlook.live.com")return "LOGIN";
+        if(target=="mail.google.com"&&domain=="workspace.google.com")return "WELCOME";
+        return "";
+    }
+    static bool Target(string host){
+        if(host=="newtab")return true;
+        return host.Length<=130 && Regex.IsMatch(host,@"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,5}[a-z]{2,20}\z")
+          && !Regex.IsMatch(host,@"(?:^|\.)(?:localhost|local|internal|onion|lan|home|invalid|test|arpa|corp|intranet|localdomain)$|(?:^|\.)xn--");
+    }
+    static bool Public(IPAddress ip){
+        if(ip.IsIPv4MappedToIPv6)ip=ip.MapToIPv4();
+        if(IPAddress.IsLoopback(ip))return false;
+        var b=ip.GetAddressBytes();
+        if(b.Length==16)return (b[0]&0xe0)==0x20 && !(b[0]==32&&b[1]==1&&b[2]==13&&b[3]==184);
+        if(b.Length!=4||b[0] is 0 or 10 or 127||b[0]>=224)return false;
+        return !(b[0]==100&&b[1]>=64&&b[1]<=127 || b[0]==169&&b[1]==254 ||
+            b[0]==172&&b[1]>=16&&b[1]<=31 || b[0]==192&&b[1] is 168 or 0 ||
+            b[0]==198&&b[1] is 18 or 19 || b[0]==198&&b[1]==51&&b[2]==100 ||
+            b[0]==203&&b[1]==0&&b[2]==113);
+    }
+    static string Run(string[] args){
+        if(args.Length!=4||args[0] is not ("open" or "tab" or "check")||!Target(args[2])||!Regex.IsMatch(args[3],@"\A[a-f0-9]{24}\z"))return "BLOCK";
+        if(!Enabled || args[1] is not ("edge" or "chrome" or "opera"))return "BLOCK";
+        Browser=args[1];App=PathFor(Browser);
+        if(!File.Exists(App))return "NOAPP";
+        if(!Valid())return "SIGN";
+        string host=args[2],key="Qwen.Keuze108."+args[3];
+        if(args[0]!="check" && MessageBoxW(IntPtr.Zero,
+            $"Een tabblad in {Browser} openen voor {args[2]}?", "AI-Beest op deze pc",0x124)!=6)return "BLOCK";
+        using var guard=new Mutex(false,@"Local\Qwen.Browser86");
+        try{if(!guard.WaitOne(1200))return "BUSY";}catch(AbandonedMutexException){}
+        try{
+            var old=Windows();
+            if(args[0]=="check"){
+                foreach(var h in old.Where(Visible)){
+                    var state=Check(h,host);
+                    if(state!="")return "SEEN"+state;
+                }
+                return "MISSING";
+            }
+            if(host!="newtab"){
+                try {
+                    var addresses=Dns.GetHostAddressesAsync(host).WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
+                    if(addresses.Length==0||!addresses.All(Public))return "BLOCK";
+                }catch{return "DNS";}
+            }
+            if(old.Count>12)return "NOCOUNT";
+            var before=old.ToDictionary(h=>h,h=>TabCount(h));
+            if(old.Count>0&&before.Values.All(v=>v<1))return "NOCOUNT";
+            if(old.Count>0&&old.All(IsIconic)){
+                ShowWindowAsync(old[0],9);
+                Thread.Sleep(260);
+            }
+            string start=host=="newtab"?"about:blank":"https://"+host+"/";
+            var psi=new ProcessStartInfo(App){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(App)!};
+            psi.ArgumentList.Add(start);
+            using var proc=Process.Start(psi);
+            var sw=Stopwatch.StartNew();
+            var first=new Dictionary<IntPtr,(long when,string value)>();
+            while(sw.ElapsedMilliseconds<15000){
+                Thread.Sleep(260);
+                foreach(var h in Windows().Where(h=>!old.Contains(h)||before.GetValueOrDefault(h)>0)){
+                    if(!Visible(h))continue;
+                    var now=Check(h,host);
+                    if(now==""){first.Remove(h);continue;}
+                    var was=before.GetValueOrDefault(h);var t=TabCount(h);
+                    if(t!=was+1){first.Remove(h);continue;}
+                    if(!first.TryGetValue(h,out var hit)||hit.value!=now){
+                        first[h]=(sw.ElapsedMilliseconds,now);continue;
+                    }
+                    long delay=host is "mail.google.com" or "outlook.live.com" ? 2800:1200;
+                    if(sw.ElapsedMilliseconds-hit.when<delay||!Visible(h))continue;
+                    if(!SetProp(h,key,(IntPtr)1))return "UNCERTAIN";
+                    SetForegroundWindow(h);
+                    return "TAB"+now+"_"+was+"_"+t;
+                }
+            }
+            return "UNCERTAIN";
+        }finally{guard.ReleaseMutex();}
+    }
+    static void SelfTest(){
+        var tests=new (string? Address,string Target,string Expected)[]{
+            ("outlook.live.com/mail","outlook.live.com","OK"),
+            ("https://login.live.com/","outlook.live.com","LOGIN"),
+            ("login.microsoftonline.com/","outlook.live.com","LOGIN"),
+            ("https://www.microsoft.com/nl-nl/outlook","outlook.live.com","WELCOME"),
+            ("https://accounts.google.com/","mail.google.com","LOGIN"),
+            ("https://example.org/","example.org","OK"),
+            ("https://example.org:8080/","example.org",""),
+            ("https://example.org.other.example/","example.org",""),
+            ("http://example.org","example.org",""),
+            ("https://example.org@other.example","example.org",""),
+            ("https://other.example/?next=https://example.org","example.org",""),
+            ("edge://newtab/","newtab","OK"),
+            ("opera://startpage/","newtab","OK"),
+            ("chrome://newtab/","newtab","OK"),
+            (null,"newtab","")
+        };
+        int n=tests.Count(t=>Classify(t.Address,t.Target)==t.Expected);
+        Console.WriteLine($"{n}/{tests.Length}");
+        if(n!=tests.Length || Target("example.local") || Target("localhost") || !Target("example.org"))Environment.ExitCode=1;
+    }
+    [MTAThread] static void Main(string[] args){
+        if(args.Length==1 && args[0]=="--zelftest"){ SelfTest(); return; }
+        using var timer=new Timer(_=>Environment.Exit(4),null,24000,Timeout.Infinite);
+        try{
+            Console.WriteLine("BROWSER108_"+Run(args));
+        }catch{Console.WriteLine("BROWSER108_ERROR");}
+    }
+}

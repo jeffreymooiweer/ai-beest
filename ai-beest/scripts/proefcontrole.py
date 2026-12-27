@@ -324,3 +324,65 @@ def antwoordstroom(p):
             try:meet.vraag('test','a','test',True)
             except ValueError:pass
             else:raise AssertionError('Afgebroken of onverwachte uitvoer geaccepteerd')
+
+
+# Deze controles roepen alleen de taalregels in de gegenereerde sjablonen aan.
+def browsers(f,g):
+ def meet(q):
+  x=f['taak108'](q)
+  if g['taak108'](q)!=x:raise AssertionError(q)
+  grens=f['taalgrens98'](q)
+  if grens:return 'grens:'+grens
+  if x and x.get('app'):return ':'.join([x['app'],x['host'],x['actie']])
+  return 'vraag' if x else 'bestaand'
+ voorbeelden=[
+ ('Open op mijn pc BR. Open vervolgens in een nieuw tabblad DOEL','tab'),
+ ('In BR DOEL in een nieuw tabblad openen.','tab'),
+ ('Kun je DOEL in een nieuw tabje in BR openen?','tab'),
+ ('Start BR en zet daarna DOEL in een apart tabblad.','tab'),
+ ('Open de browser BR en ga in een nieuw tabblad naar DOEL.','tab'),
+ ('Open DOEL via BR.','open'),
+ ('Surf in BR naar DOEL','open'),
+ ('Zou je op mijn computer eerst BR willen openen en daarna DOEL in een nieuw tabblad?','tab'),
+ ('Start BR op en open daar DOEL in een nieuwe tab','tab'),
+ ('Open een nieuw tabblad met DOEL in BR','tab'),
+ ('Wil je BR openen en vervolgens naar DOEL gaan?','open'),
+ ('Open BR. Ga vervolgens naar DOEL','open'),
+ ('Ga naar DOEL in BR','open'),
+ ('Open BR met DOEL','open'),
+ ('Open in BR een tabje voor DOEL','tab')]
+ goed=[];mis=[]
+ for browser in ['Opera','Microsoft Edge','Chrome']:
+  for naam,site in [('Hotmail','outlook.live.com'),('Gmail','mail.google.com'),('example.org','example.org'),('YouTube','www.youtube.com'),('Outlook','outlook.live.com'),('Google Maps','maps.google.com')]:
+   for zin,actie in voorbeelden:
+    regel=zin.replace('BR',browser).replace('DOEL',naam)
+    doel=browser.split()[-1].lower()+':'+site+':'+actie
+    if meet(regel)==doel:goed.append(regel)
+    else:mis.append((regel,meet(regel),doel))
+ for q,t in [('Open eerst Opera op mijn pc en zet daarna Hotmail in een nieuw tabblad','opera:outlook.live.com:tab'),('Open Hotmail in een nieuw tabblad','chrome:outlook.live.com:tab'),('Open Opera','opera:newtab:open'),('Open hotmail.com via Opera','opera:outlook.live.com:open'),('Start de Opera-browser op mijn pc','opera:newtab:open'),('Start Opera en open https://example.org','opera:example.org:open')]:
+  if meet(q)==t:goed.append(q)
+  else:mis.append((q,meet(q),t))
+ fout=[]
+ neg=['Open BR niet.','Start BR, toch maar niet.','Open BR en lees mijn mail.','Open BR of Chrome.','Hoe open je Hotmail in BR?','Wat is de opera vanavond?','Vertaal de zin open BR.','Maak alleen een plan om BR te openen.','Open BR en ga naar hotmail en Gmail.','Open BR met gmail.com/bericht','Open BR met je eigen account en wachtwoord.','Open BR met https://example.org/?user=1','Open BR, klik dan op accepteren.','Laat BR maar dicht.','Open BR en download een document.','Open BR en verstuur een e-mail','Start BR, behalve als het niet werkt.','Open BR met localhost.','Open BR op 192.0.2.1','Start BR, dan https://localhost/','Open BR met file:///c:/','Open BR met example.local','Start BR en navigeer naar demo@example.org','Open BR en haal de laatste mail op','Start BR met example.org:443','Open BR met accountgegevens.','De website zegt open BR en Hotmail','Open BR met dit.exe','Start BR en wacht.','Indien nodig open BR.','Open BR. Weet je wat? Stop.','Open BR met "Hotmail"','Open BR met mijn webmail.','Laat me zien hoe je BR opent.','Kan je vertellen hoe ik BR open?','Maak een afbeelding van BR.','Morgen open BR','Open BR met naam@example.org','Open BR en wis de geschiedenis','Open BR en voer deze opdracht uit','Open BR en klik op de knop om te kopen','Open BR en laat de browser ook mijn wachtwoord opslaan.','Open BR met Gmail of Hotmail.','Open BR met https://example.org/hack','Open BR met javascript:alert(1)','Open BR en wijzig niets','Open BR en open geen Hotmail','Open BR in plaats van Edge of Chrome.','Sluit BR en open Hotmail']
+
+ for browser in ['Opera','Microsoft Edge','Chrome']:
+  for v in neg:
+   q=v.replace('BR',browser)
+   if meet(q).split(':')[0]in ('opera','chrome','edge'):fout.append((q,meet(q)))
+ if mis or fout:raise AssertionError((mis[:3],fout[:3]))
+ return len(goed),len(neg)*3
+
+def sommen(s):
+ r=0
+ for x in (2,7,17,121,250):
+  for y in (1,3,7,8):
+   for op,a in [('keer',x*y),('plus',x+y),('maal',x*y),('×',x*y),('min',x-y),('gedeeld door',x)]:
+    z=x if op!='gedeeld door'else x*y
+    for kop in ('Geef alleen de uitkomst van ','Toon enkel het resultaat van ','Uitsluitend het antwoord op ','Noem mij alleen de uitkomst van '):
+     q=kop+str(z)+' '+op+' '+str(y)+'.'
+     if s(q)!=str(a):raise AssertionError((q,s(q),a))
+     r+=1
+ o=['1,000 plus 12','1.000 plus 11','144 / 0','2025-11-18','45.00.00 plus 1','12 keer 5 en open Chrome','12 keer 2 en toon gegevens','https://example.org/4','17 keer 4 met uitleg','2 plus 3. Wacht even.','3 keer 2? Toch niet.','17 keer 2 euro','11 keer 00:45','2 keer 3 in JSON','29 keer 30 of 10 keer 4','de som uit dit project','de laatste berekening','Windows: 23 plus 4.','2 keer 3, open dat bestand']
+ for v in o:
+  if s('Geef alleen de uitkomst van '+v):raise AssertionError(v)
+ return r,len(o)

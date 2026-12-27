@@ -1,0 +1,327 @@
+import secrets
+async def machine93(req,u,m,args,b):
+ from open_webui.utils.machines import get_machine_json
+ stopped()
+ if basis91(m,u)!=b or not geldig91(m,u):return dict(ok=False,reason='BLOCK')
+ token=secrets.token_hex(12)
+ s=base64.urlsafe_b64encode(json.dumps({**args,'k':token}).encode()).decode()
+ if len(s)>4000 or not re.fullmatch(r'[A-Za-z0-9_-]+={0,2}',s):return dict(ok=False,reason='BLOCK')
+ cmd=r'__APP_CLI__\python\python.exe -I -B __APP_CLI__\Tools\Regie98\agent.py '+s
+ if args.get('op')=='werk106':cmd=cmd.replace(r'\Regie98\agent.py ',r'\Regie98\lezen106.py ')
+ try:
+  r=await asyncio.wait_for(get_machine_json(req,u,m,'/execute',method='POST',body={'cwd':ROOT,'command':cmd}),timeout=95)
+  if not isinstance(r,dict) or r.get('exit_code')!=0:raise ValueError()
+  txt=''.join(str(t.get('data',''))for t in r.get('output',[])if isinstance(t,dict))
+  hit=re.search(r'WERK98_([A-Za-z0-9_\s=-]{8,17000}?)_EIND98',txt)
+  if not hit:raise ValueError()
+  res=json.loads(base64.urlsafe_b64decode(''.join(hit[1].split())))
+  # De sleutel hoort uitsluitend bij de overdracht en verschilt bij iedere controle.
+  if res.pop('k',None)!=token:raise ValueError()
+  return res
+ except Exception:return dict(ok=False,reason='OFFLINE')
+def oordeel93(v,p):
+ if not v.get('ok'):return ''
+ if p['route']=='web':
+  if not v.get('confirmed')or bool(p['link'])!=v.get('link') or not re.fullmatch('[a-z0-9.-]+',v.get('host','')):return ''
+  bericht='In een aparte Chrome-sessie heb ik '+p['host']+' bekeken. '
+  if p['link']:bericht+='De link ‘'+v.get('gevonden104',p['link'])+'’ leidde naar '+v['host']+'. '
+  bericht+='Paginatitel “'+v['title']+'”.'
+  if v['heading']and v['heading']!=v['title']:bericht+=' Hoofdkop “'+v['heading']+'”.'
+  if p.get('lijst'):bericht+=' Linkteksten op de pagina zijn '+', '.join('‘'+z+'’'for z in v['links'])+'.'if v['links']else' Geen links gevonden.'
+  return bericht
+ if FASE91>=94 and p['route']=='venster':return oordeel94(v,p)
+ return ''
+def fout93(code):
+ return {'MISSING':'De gevraagde link is niet zichtbaar op deze pagina.','MULTIPLE':'Ik zie meerdere links met die naam. Welke bedoel je?','DNS':'De site is niet als openbaar bereikbaar adres herkend.','BLOCK':'Deze stap valt buiten de toegestane werkwijze.','OFFLINE':'Tether gaf geen controleerbaar resultaat. Controleer de pc voor een herhaling.','TIME':'De tijd voor deze stap verstreek.','NET':'Ik kon de webpagina niet veilig lezen.','PAGE':'De pagina leverde geen bruikbare titel of kop.'}.get(code,'Ik kon het resultaat niet bevestigen. Er is niets opnieuw gestart.')
+def status93(b,state,i,txt):
+ with taken91()as c:
+  c.execute('update taken91 set staat=?,stap=?,bewijs=? where uid=? and msg=? and binding=?',(state,i,txt[:1050],b[0],b[2],b[4]))
+ return ('QRESULTAAT 'if state=='klaar'else'Niet bevestigd. ')+txt[:1050]
+async def uitvoer93(req,u,m):
+ b=basis91(m,u);context(u,m)
+ with taken91()as c:
+  r=c.execute("update taken91 set staat='bezig' where uid=? and msg=? and binding=? and staat='gekozen'",(b[0],b[2],b[4]))
+  if not r.rowcount:
+   old=c.execute("select bewijs,staat from taken91 where uid=? and msg=? and binding=?",(b[0],b[2],b[4])).fetchone()
+   return ('QRESULTAAT 'if old and old[1]=='klaar'else'Niet bevestigd. ')+((old[0] if old else '')or'De stap is al gestart. Er is geen tweede actie aangevraagd.')
+ try:
+  p=json.loads(rij91(b)['plan'])
+  if not toegestaan91(p):return status93(b,'stop',0,fout93('BLOCK'))
+  if p['route']=='browser108':return await open108(req,u,m,b,p)
+  if p['route']=='werk106':return await leeswerk106(req,u,m,b,p)
+  if p['route']=='meerdere':return await vergelijk102(req,u,m,b,p)
+  if FASE91>=95 and p['route']=='reeks':return await reeks95(req,u,m,b,p)
+  if p['route']=='web':args=dict(op='web',host=p['host'],link=p['link'])
+  elif FASE91>=94 and p['route']=='venster':args=arg94(p,b)
+  else:return status93(b,'stop',0,fout93('BLOCK'))
+  if FASE91>=98 and p.get('geleerd')=='naam'and p['route']=='web'and p['link']:args['naam']=True
+  v=await machine93(req,u,m,args,b)
+  if p['route']=='venster':vergelijk94(v,p,b)
+  if FASE91>=96:v=await herstel96(req,u,m,args,b,v)
+  if FASE91>=97:v=await bewijs97(req,u,m,args,b,v)
+  txt=oordeel93(v,p)
+  if FASE91>=98:leer98(b,p,v,txt)
+  if txt:return status93(b,'klaar',len(p['stappen']),txt+v.get('noot',''))
+  if FASE91>=98:stop98(b,p)
+  if v.get('reason')=='NOAPP':return status93(b,'controle',0,'Ik kon geen uniek venster voor '+p['app']+' bevestigen. Ik heb niets geopend.')
+  return status93(b,'controle',0,fout93(v.get('reason'))+v.get('noot',''))
+ except Exception as e:
+  print('QWEN stappen',type(e).__name__,flush=True)
+  return status93(b,'controle',0,'Het resultaat is onbekend. Controleer eerst de toestand op de pc.')
+
+
+async def vergelijk102(req,u,m,b,p):
+ async def local(**args):
+  v=await machine93(req,u,m,args,b)
+  return await herstel96(req,u,m,args,b,v)
+ lijst=p['bronnen']
+ volg=['bronnen_lezen','titels_vergelijken']+(['exporteren','bestand_controleren']if p['fmt']else [])
+ if not (p['planner102']==volg and 2<=len(lijst)<=3 and all(h in b[-1].casefold() for h in lijst)):raise ValueError()
+ regels=[];titels=[]
+ for host in lijst:
+  v=await local(op='web',host=host,link='')
+  if not v.get('ok')or not v.get('confirmed')or not v.get('title')or v.get('host','').removeprefix('www.')!=host.removeprefix('www.'):
+   return status93(b,'controle',len(regels),'De bron '+host+' kon niet worden bevestigd. Er is geen bestand aangemaakt.')
+  titels.append(v['title']);regels.append(host+' — '+v['title'])
+ uitkomst='De paginatitels zijn gelijk.' if len(set(titels))==1 else 'De paginatitels verschillen.'
+ tekst='\n'.join(regels+[uitkomst])
+ if not p.get('fmt'):return status93(b,'klaar',2,tekst)
+ if p['fmt']not in ('txt','docx')or len(tekst)>1460:raise ValueError()
+ status93(b,'bezig',2,'Vergelijking klaar. Bestandscontrole volgt.')
+ args=dict(op='recept',key=hashlib.sha256(b[4].encode()).hexdigest()[:16],fmt=p['fmt'])
+ item=await local(**args,step='save',data=tekst)
+ if not item.get('ok'):return status93(b,'controle',2,tekst+' Opslaan niet bevestigd. Geen tweede poging gedaan.')
+ r=await local(**args,step='check',expected=item['sha'],inhoud=hashlib.sha256(tekst.strip().encode()).hexdigest())
+ if not r.get('ok')or r.get('sha')!=item['sha']:return status93(b,'controle',3,tekst+' Het opgeslagen bestand kon niet worden bevestigd.')
+ return status93(b,'klaar',4,tekst+'\nOpgeslagen en teruggelezen in '+chr(96)+ROOT+'\\Uitvoer\\'+item['file']+chr(96)+'.')
+
+
+async def open108(req,u,m,b,p):
+ from open_webui.utils.machines import get_machine_json
+ stopped()
+ z=taak108(b[-1])
+ if not z and p.get('uitTaal108') and CONFIG87['browser']!='chrome':
+  keuze=planlees90(m,u)
+  if keuze and keuze[0]=='DISPLAY' and site90(keuze[1]):
+   z=dict(app=CONFIG87['browser'],host=keuze[1].removeprefix('tab:'),actie='tab' if keuze[1].startswith('tab:') else 'open')
+ if not z or z!=p.get('keus108') or basis91(m,u)!=b or not geldig91(m,u):return status93(b,'stop',0,fout93('BLOCK'))
+ app=z['app'];host=z['host'];actie=z['actie']
+ if app not in ('opera','chrome','edge')or actie not in ('tab','open','check')or not re.fullmatch('[a-z0-9.-]{3,130}',host):return status93(b,'stop',0,fout93('BLOCK'))
+ naam={'opera':'Opera','chrome':'Chrome','edge':'Edge'}[app]
+ doel={'outlook.live.com':'Hotmail (Outlook)' if 'hotmail'in b[-1].casefold()else'Outlook','mail.google.com':'Gmail','www.youtube.com':'YouTube','www.google.com':'Google','newtab':'een lege pagina'}.get(host,host)
+ sleutel=hashlib.sha256((b[0]+b[1]+b[2]).encode()).hexdigest()[:24]
+ cmd=r'__APP_CLI__\Tools\Browser\Zichtbaar108\BrowserKeuze.exe '+actie+' '+app+' '+host+' '+sleutel
+ try:
+  r=await asyncio.wait_for(get_machine_json(req,u,m,'/execute',method='POST',body={'cwd':ROOT,'command':cmd}),timeout=34)
+  if not isinstance(r,dict) or r.get('exit_code')!=0:raise ValueError()
+  txt=''.join(str(t.get('data',''))for t in r.get('output',[])if isinstance(t,dict))
+  txt=re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]','',txt)
+  regels=re.findall(r'BROWSER108_([A-Z0-9_]{2,45})(?![A-Z0-9_])',txt)
+  if len(regels)!=1:raise ValueError()
+  status=regels[0]
+ except Exception:status='OFFLINE'
+ if actie=='check':
+  if status in ('SEENOK','SEENLOGIN','SEENWELCOME'):
+   soort={'SEENOK':'','SEENLOGIN':'De aanmeldpagina voor ','SEENWELCOME':'De startpagina van '}[status]
+   return status93(b,'klaar',1,soort+doel+' is zichtbaar in '+naam+'. Ik heb alleen het webadres gecontroleerd.')
+  if status=='MISSING':return status93(b,'controle',0,'Het adres van '+doel+' is niet zichtbaar in het actieve tabblad van '+naam+'. Ik heb niets geopend.')
+ match=re.fullmatch(r'TAB(OK|LOGIN|WELCOME)_(\d{1,4})_(\d{1,4})',status)
+ if match and actie in ('open','tab') and int(match[3])==int(match[2])+1:
+  if match[1]=='LOGIN':melding=naam+' toont de aanmeldpagina voor '+doel+' in een nieuw tabblad. Je kunt zelf inloggen op je pc.'
+  elif match[1]=='WELCOME':melding='De startpagina van '+doel+' staat in een nieuw tabblad in '+naam+'.'
+  elif host=='newtab':melding=naam+' is zichtbaar op je pc met een nieuw, leeg tabblad.'
+  else:melding=doel+' staat in een nieuw tabblad in '+naam+' op je pc.'
+  if host in ('outlook.live.com','mail.google.com'):melding+=' Ik heb geen e-mails gelezen.'
+  with taken91()as c:
+   r=rij91(b)
+   if r and r['staat']=='bezig':
+    bewijs={**p,'controle108':{'voor':int(match[2]),'na':int(match[3]),'adres':match[1]}}
+    c.execute("update taken91 set plan=? where uid=? and msg=? and binding=? and staat='bezig'",(json.dumps(bewijs),b[0],b[2],b[4]))
+  return status93(b,'klaar',len(p['stappen']),melding)
+ fout={'NOAPP':naam+' is niet beschikbaar op deze pc.','SIGN':'De uitgever van '+naam+' kon niet worden bevestigd.','NOCOUNT':'Ik kon de tabbladen van '+naam+' niet tellen. Daarom heb ik geen nieuw tabblad geopend.','UNCERTAIN':'Ik heb de opdracht aan '+naam+' gegeven, maar het nieuwe tabblad of webadres niet kunnen bevestigen. Controleer het scherm.','BUSY':'Er loopt al een browseropdracht. Er is geen tweede gestart.','OFFLINE':'Tether heeft de browseractie niet bevestigd. Controleer het scherm voordat je het opnieuw probeert.'}.get(status,fout93(status))
+ return status93(b,'controle',0,fout)
+
+
+async def reeks95(req,u,m,b,p):
+ async def local(**args):
+  v=await machine93(req,u,m,args,b)
+  if FASE91>=96:v=await herstel96(req,u,m,args,b,v)
+  return v
+ def status(state,i,txt):
+  if FASE91>=98 and state=='klaar':leer98(b,p,{'ok':True},txt)
+  if FASE91>=98 and state=='controle':stop98(b,p)
+  return status93(b,state,i,txt)
+ if p['werk']=='registratie':
+  args=dict(op='recept',step='registratie',zoek=b[-1])
+  v=await local(**args)
+  if not v.get('ok'):return status('controle',0,fout93(v.get('reason')))
+  if not v.get('found'):return status('controle',1,'In de Windows-programmalijst vond ik geen unieke vermelding met versie onder die naam. Een draagbare installatie of een andere naam is mogelijk. Geef de volledige programmanaam.')
+  opnieuw=await local(**args)
+  if not re.fullmatch(r'[\w+ .-]{3,72}',v.get('naam',''))or v['naam'].casefold()not in b[-1].casefold()or not re.fullmatch(r'[\da-zA-Z ,.+()-]{1,39}',v.get('versie',''))or not all(opnieuw.get(k)==v[k]for k in ('ok','found','naam','versie')):
+   return status('controle',1,'De Windows-programmavermelding was niet tweemaal hetzelfde. De versie is niet bevestigd.')
+  return status('klaar',2,'Windows vermeldt '+v['naam']+' met versie '+v['versie']+'. Ik heb dit tweemaal nagekeken. De digitale handtekening van het programma is hiermee niet bevestigd.')
+ if p['werk']=='pakket':
+  pak=p['pakket']
+  async def stap(op):return await local(op='recept',step=op,pakket=pak)
+  v=await stap('inspect')
+  if not v.get('ok'):return status('controle',0,fout93(v.get('reason')))
+  start=v.get('found')
+  if not start:
+   if not p['install']:return status('controle',1,pak+' is niet bevestigd op de bekende installatielocatie. Ik heb niets geïnstalleerd.')
+   status('bezig',1,'De installatie is nog niet bevestigd.')
+   if p['via']:
+    if FASE91<97:return status('controle',1,'Er is nog geen gecontroleerd browserpakket beschikbaar voor '+pak+'. Geen andere installatiemethode gebruikt.')
+    v=await via97(local,pak)
+   else:v=await stap('install')
+   if not v.get('ok') or not v.get('found'):
+    return status('controle',1,'Installatie van '+pak+' is niet bevestigd. Controleer de pc en de uitgever. Ik herhaal dit niet automatisch. '+v.get('noot',''))
+   v=await stap('inspect')
+  if not v.get('ok')or not v.get('found'):return status('controle',1,'Het programma is bij nacontrole niet aangetroffen.')
+  text=pak+' '+(v['version']or'(versie onbekend)')+(' staat al op de pc.'if start else' is nu aangetroffen.')
+  if not v.get('valid'):
+   advies=await tweede97(b,dict(gevonden=True,geldige_handtekening=False))if FASE91>=97 and (p['install']or re.search(r'(?i)\b(?:tweede oordeel|dubbel|extra controle|35b)\b',b[-1]))else''
+   return status('controle',1,text+' De verwachte uitgever is niet met een geldige Windows-handtekening bevestigd. Ik heb het programma niet geopend.'+advies)
+  if FASE91>=97:
+   again=await stap('inspect')
+   if not again.get('valid')or not all(again.get(k)==v.get(k)for k in ('signer','state','version')):return status('controle',1,'De uitgever of versie kwam bij de tweede controle niet overeen.'+await tweede97(b,dict(gevonden=True,gelijke_waarde=False)))
+  text+=' De handtekening van '+v['signer']+' is geldig.'
+  if p['openapp']:
+   status('bezig',2,text)
+   z=await stap('open')
+   if not z.get('valid')or not z.get('running'):return status('controle',2,text+' Ik kon geen reagerend venster bevestigen.')
+   text+=' Een venster van dit programma reageert.'
+  if start and p['install']:text+=' Er is geen tweede kopie geïnstalleerd.'
+  return status('klaar',1+int(p['openapp']),text)
+ if p['werk']!='export':return status('controle',0,fout93('BLOCK'))
+ # Controle op voortgang en éénmalige hervatting. Geen gebruikerstaal opgeslagen.
+ if p.get('herstart'):
+  with taken91()as c:
+   z=c.execute("update taken91 set staat='hervat' where uid=? and chat=? and pc=? and msg=? and staat='pauze' and stamp>?",(b[0],b[1],b[3],p['herstart'],int(time.time())-1200))
+  if z.rowcount!=1:return status('controle',0,'De pauze is verlopen of er is al hervat.')
+ info=await local(op='web',host=p['host'],link='')
+ if not info.get('ok')or not info.get('confirmed'):return status('controle',0,fout93(info.get('reason'))+info.get('noot',''))
+ text='Bron '+info['host']+'\nPaginatitel '+info['title']+('\nHoofdkop '+info['heading']if info['heading']else'')+'\n'
+ fingerprint=hashlib.sha256(text.encode()).hexdigest()
+ if p.get('herstart')and p.get('bron')!=fingerprint:return status('controle',1,'De bron is veranderd sinds de pauze. Er is niets opgeslagen.')
+ if p.get('pauze'):
+  p['bron']=fingerprint
+  with taken91()as c:c.execute('update taken91 set plan=? where uid=? and msg=?',(json.dumps(p),b[0],b[2]))
+  return status('pauze',1,'Stap 1 van 3 is klaar. Ik heb de titel “'+info['title']+'” gelezen. Nog niets opgeslagen. Stuur binnen twintig minuten “ga verder” in deze chat om op te slaan en te controleren.')
+ status('bezig',1,'Bron gecontroleerd. Opslag nog niet bevestigd.')
+ args=dict(op='recept',key=p['sleutel'],fmt=p['fmt'])
+ new=await local(**args,step='save',data=text)
+ if not new.get('ok'):return status('controle',1,'Opslaan niet bevestigd. Een bestaand bestand is niet overschreven.')
+ status('bezig',2,'Opgeslagen. Inhoud nog niet bevestigd.')
+ test=await local(**args,step='check',expected=new['sha'],inhoud=hashlib.sha256(text.strip().encode()).hexdigest())
+ if not test.get('ok')or test.get('sha')!=new.get('sha'):return status('controle',2,'Het teruggelezen bestand wijkt af. Controleer de inhoud.')
+ return status('klaar',3,('Hervat. 'if p.get('herstart')else'')+'De titel “'+info['title']+'” staat in '+chr(96)+ROOT+'\\Uitvoer\\'+new['file']+chr(96)+'. Ik heb de inhoud opnieuw gelezen en de bestandscontrole klopt.')
+
+async def herstel96(req,u,m,args,b,v):
+ if v.get('ok') or (STORE/'STOP').exists():return v
+ code=v.get('reason')
+ alleenlezen=args.get('op')=='web'or (args.get('op')=='venster'and args.get('how')in ('view','audit'))or(args.get('op')=='recept'and args.get('step')in ('inspect','check'))
+ retry=alleenlezen and (code in ('TIME','NET','OFFLINE')or(code=='MISSING'and args.get('op')=='web'and args.get('link')))
+ if not retry:
+  v['noot']={'SIGN':' Ik heb het programma niet gestart.','NOACK':' De Windows-actie is mogelijk al uitgevoerd. Controleer het venster voor een herhaling.','NOAPP':' Ik heb niets geopend.','INSTALL':' Er volgt geen tweede installatiepoging.','CHANGED':' Het bestand is niet overschreven.'}.get(code,'')
+  return v
+ # Slechts één herstelpoging per beurt, alleen bij een leesopdracht. Bewaar geen pagina-inhoud.
+ with taken91()as c:
+  c.execute('create table if not exists storing96(uid text,msg text,reden text,status text,tijd int,primary key(uid,msg))')
+  c.execute('delete from storing96 where tijd<?',(int(time.time())-86400,))
+  if not c.execute("insert or ignore into storing96 values(?,?,?,'controle',?)",(b[0],b[2],code,int(time.time()))).rowcount:return v
+ await asyncio.sleep(.2)
+ opnieuw=await alternatief104(req,u,m,args,b,v)
+ gelukt=bool(opnieuw.get('ok'))
+ with taken91()as c:c.execute("update storing96 set status=? where uid=? and msg=?",('hersteld'if gelukt else'gestopt',b[0],b[2]))
+ opnieuw['noot']=(' Ik vond de unieke link na controle zonder onderscheid in hoofdletters.'if code=='MISSING'else' Een tweede leescontrole is gelukt.')if gelukt else' Ook de tweede leescontrole gaf geen bevestiging. Ik ben gestopt.'
+ if code=='MISSING'and gelukt and 'gevonden104'in opnieuw:
+  opnieuw['noot']=' Gevonden via de unieke zichtbare link ‘'+opnieuw['gevonden104']+'’.'
+ if code=='MISSING'and not gelukt:opnieuw['noot']=' Ik kon geen unieke, veilige koppeling bevestigen en ben gestopt.'
+ opnieuw['herstel']=code
+ return opnieuw
+
+async def via97(local,pak):
+ if pak!='firefox':return dict(ok=False,reason='UNSUPPORTED',noot='Geen goedgekeurd installatiepakket via de browser. Er is niet uitgeweken naar een andere methode.')
+ return await local(op='recept',step='browserinstall',pakket=pak)
+async def tweede97(b,feiten):
+ # Geen bestanden, webtekst, gebruikersvraag, namen of bediening naar de beoordelaar.
+ import httpx
+ raw={k:bool(v)for k,v in feiten.items()if k in ('gevonden','geldige_handtekening','gelijke_waarde','controle_gelukt')}
+ req=dict(model=CONTROLE97,stream=False,think=False,options={'num_ctx':CONFIG87['context'][CONTROLE97],'num_predict':24,'temperature':0},format={'type':'object','properties':{'controle':{'type':'string','enum':['bewijs','onvoldoende']}},'required':['controle'],'additionalProperties':False},messages=[{'role':'system','content':'Beoordeel uitsluitend het bewijs. Een actie is alleen bewezen als alle controles waar zijn. Bij één ontbrekende of onware controle kies onvoldoende.'},{'role':'user','content':json.dumps(raw)}])
+ advies='onbekend'
+ try:
+  async with httpx.AsyncClient(timeout=112,trust_env=False,follow_redirects=False)as h:
+   r=await h.post(URL97,json=bericht91(req))
+   z=r.json()
+   v=json.loads(z['message']['content'])['controle']
+   if z.get('done') and z.get('model')==CONTROLE97 and not z['message'].get('tool_calls')and v in ('bewijs','onvoldoende'):advies=v
+ except Exception:pass
+ with taken91()as c:
+  c.execute('create table if not exists advies97(uid text,msg text,oordeel text,tijd int,primary key(uid,msg))')
+  c.execute("delete from advies97 where tijd<?",(int(time.time())-86400,))
+  c.execute("insert or replace into advies97 values(?,?,?,?)",(b[0],b[2],advies,int(time.time())))
+ return ' De aparte controle door de 35B vond ook onvoldoende bewijs.' if advies=='onvoldoende' else' De extra beoordeling verandert dit niet.'if advies=='bewijs'else' De extra modelcontrole was niet beschikbaar.'
+async def bewijs97(req,u,m,args,b,v):
+ if not v.get('ok'):return v
+ if args['op']=='venster':
+  z=await machine93(req,u,m,dict(op='venster',how='audit',app=args['app'],wid=v['wid'],readback=args['how']=='type'),b)
+  same=z.get('ok')and v.get('wid')==z.get('wid')and v.get('app')==z.get('app')
+  if args['how']=='sum':same=same and v.get('matched') and v.get('value')==z.get('value')
+  if args['how']=='type':same=same and v.get('matched')and v.get('digest')==z.get('digest')
+  if not same:return dict(ok=False,reason='CONFLICT',noot=await tweede97(b,dict(gegevens=True,gelijke_waarde=False,controle_gelukt=z.get('ok'))))
+  v.update(active=z.get('active'),minimized=z.get('minimized'),audit=True)
+ if args['op']=='web':
+  # Herken enkel een overgang naar de gevraagde bron. Geen vertrouwen in vrije webtekst.
+  h=args['host'].removeprefix('www.')
+  allowed={h}
+  if args.get('link')and h in ('example.org','example.com','example.net'):allowed.add('iana.org')
+  if not v.get('confirmed')or v['host'].removeprefix('www.')not in allowed or not v.get('title'):return dict(ok=False,reason='PAGE')
+  v['audit']=True
+ return v
+
+# Laat alleen een eerder bewezen volgorde of leesstrategie terugkomen. Geen invoer, URL of vrije code.
+
+def kandidaat104(label,basis,host):
+ if not (basis.get('ok')and basis.get('confirmed')and basis.get('host','').removeprefix('www.')==host.removeprefix('www.') and basis.get('link')is False):return ''
+ namen=basis.get('links',[])
+ # Een afgekorte lijst biedt onvoldoende zekerheid over gelijkende namen.
+ if not isinstance(namen,list)or not 1<=len(namen)<5:return ''
+ def sleutel(z):
+  import unicodedata
+  if not isinstance(z,str)or not re.fullmatch(r'[\w .(),!–—-]{1,85}',z):return ''
+  z=''.join(c for c in unicodedata.normalize('NFD',z.casefold()) if not unicodedata.combining(c))
+  return re.sub(r'[\s–—-]+',' ',z.strip())
+ naam=sleutel(label)
+ if not naam or not any(c.isalpha()for c in naam):return ''
+ past=[z for z in namen if sleutel(z)==naam]
+ if len(past)==1 and past[0]!=label:return past[0]
+ return ''
+async def alternatief104(req,u,m,args,b,v):
+ if v.get('reason')!='MISSING':return await machine93(req,u,m,{**args,'retry':True},b)
+ bron=await machine93(req,u,m,dict(op='web',host=args['host'],link=''),b)
+ naam=kandidaat104(args['link'],bron,args['host'])
+ if (STORE/'STOP').exists():return v
+ if not naam:
+  if len(bron.get('links',[]))>=5 and not args.get('naam'):
+   return await machine93(req,u,m,{**args,'retry':True},b)
+  return v
+ # Gebruik de exacte naam, met dezelfde gastheer, leesbeperkingen en onafhankelijke controle.
+ uit=await machine93(req,u,m,dict(op='web',host=args['host'],link=naam),b)
+ if uit.get('ok'):uit['gevonden104']=naam
+ return uit
+
+
+async def leeswerk106(req,u,m,b,p):
+ target=aanvraag106(b[-1])
+ if not target or target[1]!=p['doel106']:raise ValueError()
+ v=await machine93(req,u,m,dict(op='werk106',**target[1]),b)
+ if not v.get('ok'):
+  return status93(b,'controle',0,'Ik kan dit doel niet in de werkruimte terugvinden.'if v.get('reason')=='ONTBREEKT'else'De leescontrole van de werkruimte is niet gelukt. Er is niets gewijzigd.')
+ regel=target[0]=='bestand'
+ r=v.get('regels')
+ if not isinstance(r,list)or len(r)>24 or any(not isinstance(a,str) or chr(96)in a or '\n'in a for a in r):raise ValueError()
+ titel=('De '+target[1]['vraag']+' regel van 'if regel else'Inhoud van ')+(target[1]['naam']or'de werkruimte')
+ data='\n'.join(r)
+ kort=len(data)>755 or v.get('meer')
+ if len(data)>755:data=data[:755].rsplit('\n',1)[0]
+ return status93(b,'klaar',1,titel+'\n\n'+chr(96)*3+'text\n'+(data or '(leeg)')+'\n'+chr(96)*3+('\nNiet alle namen zijn getoond.'if kort else''))

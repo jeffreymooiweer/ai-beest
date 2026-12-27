@@ -1,0 +1,41 @@
+from pathlib import Path
+import json,re,subprocess,time,hashlib
+NAV=Path(r'__APP_WIN__\Navigator\WindowsNavigator.exe')
+def ui(app,op,text=''):
+ req=[dict(jsonrpc='2.0',id=1,method='initialize',params={'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'controle','version':'1'}}),dict(jsonrpc='2.0',method='notifications/initialized'),dict(jsonrpc='2.0',id=2,method='tools/call',params=dict(name='win_view',arguments=dict(app=app,action=op,text=text)))]
+ cp=subprocess.run([str(NAV)],input=(''.join(json.dumps(r)+'\n' for r in req)).encode(),capture_output=True,timeout=22,cwd=NAV.parent)
+ z=json.loads(cp.stdout.decode('utf-8-sig').strip().splitlines()[-1])['result']
+ return '' if z.get('isError') else z['content'][0]['text']
+def run(v):
+ app=v['app'];op=v['how'];text=v.get('text','')
+ if app not in ('Kladblok','Rekenmachine','Paint','Verkenner','Word','Excel','PowerPoint')or op not in ('view','open','sum','type','audit'):return dict(ok=False,reason='BLOCK')
+ if text and not (app=='Kladblok'and op=='type'and re.fullmatch(r'[\w .,?!-]{1,160}',text)or app=='Rekenmachine'and op=='sum'and re.fullmatch(r'[0-9]{1,4}[+*-][0-9]{1,4}=',text)):return dict(ok=False,reason='BLOCK')
+ if not text and op in ('type','sum'):return dict(ok=False,reason='BLOCK')
+ if op=='audit':
+  target=v['wid']
+  if not re.fullmatch(r'W\d{1,15}',target):return dict(ok=False,reason='BLOCK')
+  before=ui(target,'view')
+ elif op=='view':before=ui(app,'view')
+ else:before=ui(app,'open',text)
+ hit=re.search(r'\bW\d{1,15}\b',before)
+ if not hit:return dict(ok=False,reason='NOAPP'if op=='view' else'NOACK')
+ wid=hit[0]
+ if op=='type' and 'Invoer gecontroleerd door teruglezen.'not in before:return dict(ok=False,reason='NOACK')
+ current=ui(wid,'view')
+ if not current.startswith(wid+' '):return dict(ok=False,reason='NOACK')
+ typ=current.split(' ')[1].lower()
+ if not re.fullmatch({'Kladblok':'notepad','Rekenmachine':'calc|calculator|calculatorapp|applicationframehost','Paint':'mspaint|paint','Verkenner':'explorer','Word':'winword','Excel':'excel','PowerPoint':'powerpnt'}[app],typ):return dict(ok=False,reason='NOACK')
+ result=dict(ok=True,wid=wid,active='[voorgrond]'in current,minimized='[geminimaliseerd]'in current,app=app)
+ if app=='Rekenmachine':
+  line=re.search(r'(?im)^Scherm: ([^\r\n]+)',current)
+  value=re.search(r'[-−]?\s*\d[\d. \u00a0\u202f]*$',line[1])if line else None
+  if value:
+   result['value']=int(re.sub(r'[.\s]','',value[0]).replace('−','-'))
+  result['clicked']='aangeklikt:'in before
+  result['buttons']='Knoppen:'in current
+ if app=='Kladblok' and (op=='type'or (op=='audit'and v.get('readback'))):
+  read=ui(wid,'read')
+  raw=re.search(r'\(\d+ tekens\): (.*)$',read,re.S)
+  if not raw:return dict(ok=False,reason='NOACK')
+  result['digest']=hashlib.sha256(raw[1].strip().encode()).hexdigest()
+ return result

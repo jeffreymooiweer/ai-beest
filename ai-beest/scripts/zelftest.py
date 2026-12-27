@@ -5,6 +5,7 @@ from pathlib import Path
 from contextlib import redirect_stdout
 import beest,lokaal,bouw,meet,vergelijk,keuze,gewichten
 import proefcontrole
+from regieproef import Regie,Profielen,Modelproef
 def profiel(**extra):
     return dict(dict(opstelling='een',webui='native',doel='balans',familie='standaard',toegang='lokaal',gebruik='prive',bediening='uit',netwerk='download',modules=['basis'],max_gib=80,gebruikers=1),**extra)
 def hw(v='amd',ram=128,vr=16,free=200,os='Windows'):
@@ -34,10 +35,10 @@ class Pakket(unittest.TestCase):
         self.assertEqual(proefcontrole.tabbladen((licht,*uitgebreid)),140)
     def test_fases(self):
         r=beest.phases()
-        self.assertEqual(list(range(1,85)),[int(x['nr'])for x in r])
+        self.assertEqual(list(range(1,109)),[int(x['nr'])for x in r])
         self.assertEqual(set(beest.MODULES),set(m for x in r for m in x['modules'].split(',')))
         self.assertTrue(all(x['bewijs']and x['aanpak']and None not in x for x in r))
-        self.assertEqual(len(make(modules=beest.MODULES,netwerk='internet',bediening='bevestigen')['fasen']),84)
+        self.assertEqual(len(make(modules=beest.MODULES,netwerk='internet',bediening='bevestigen')['fasen']),108)
     def test_cpu(self):
         a=make(hw('cpu',8,0,100,'Linux'),doel='snel')
         self.assertEqual(a['snel'],'qwen3.5:2b');self.assertEqual(a['diep'],a['snel'])
@@ -144,7 +145,7 @@ class Pakket(unittest.TestCase):
         with tempfile.TemporaryDirectory()as d,redirect_stdout(io.StringIO()):
             target=Path(d)/'uit'
             bouw.bouw(p,target,bouw.config(p),'C:/AI-Beest')
-            self.assertEqual(len(list(target.rglob('*.in'))),108)
+            self.assertEqual(len(list(target.rglob('*.in'))),115)
             for x in target.rglob('*.in'):
                 s=x.read_text('utf8')
                 self.assertNotIn('__APP',s);self.assertNotIn('__WERK',s)

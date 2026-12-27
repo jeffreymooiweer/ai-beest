@@ -1,6 +1,6 @@
 # De uitgebreide referentie-installatie aanpassen
 
-De map `assets/bouwstenen` bevat 108 tekstsjablonen uit de eerdere installatie. Ze bevatten gespecialiseerde code en ontwerpkeuzes die per computer moeten worden gecontroleerd. De extensie `.in` houdt de bestanden buiten de gewone plugin- en scriptpaden. Ze worden niet gestart bij installatie van de skill. Genereer de kopieën altijd met `bouw.py`. Dit voegt de gedeelde rekenhulp, gesprekscontrole, herkenning van websites en gemeten modelinstellingen in. De doelmap `ontwerp` moet nieuw zijn. Het voorbeeld schrijft uitsluitend in die map.
+De map `assets/bouwstenen` bevat 115 tekstsjablonen uit de eerdere installatie. Ze bevatten gespecialiseerde code en ontwerpkeuzes die per computer moeten worden gecontroleerd. De extensie `.in` houdt de bestanden buiten de gewone plugin- en scriptpaden. Ze worden niet gestart bij installatie van de skill. Genereer de kopieën altijd met `bouw.py`. Dit voegt de gedeelde rekenhulp, gesprekscontrole, herkenning van websites en gemeten modelinstellingen in. De doelmap `ontwerp` moet nieuw zijn. Het voorbeeld schrijft uitsluitend in die map.
 
 ```text
 python -B "S/bouw.py" plan.json ontwerp --bron C:/AI-Beest
@@ -22,6 +22,10 @@ python -B "S/bouw.py" plan.json ontwerp --bron C:/AI-Beest
 | Windows/Werkplaats68 | CAD, Blender en Godot met scripts voor een origineel voorbeeldspel en maatcontrole |
 | Windows/Lab76 en Proeven84 | Montage, houding, analyse, experimenten met beeld, code, stem en muziek. Behoud alleen aantoonbaar nuttige routes |
 | Modellen | Historische downloadselecties als naslag voor bestandsnamen. Nooit integraal uitvoeren. Controleer bij de bron wat nog bestaat en download alleen de geselecteerde bestanden met een vaste revisie |
+
+## Uitgebreide taakverdeling
+
+Lees [de stappen voor fase 91 tot en met 108](regie.md) voor de huidige uitbreiding. Kies die bij nieuwe installatie van bediening met Opera, Edge of Chrome. De twee voorbeelden hieronder beschrijven de eerdere Chrome-koppeling. Bewaar die bij onderhoud als de nieuwe aanpak geen verbetering geeft. De map `Zichtbaar108` staat naast `Zichtbaar`. Vervang nooit één uitvoerbaar bestand door het andere.
 
 ## Zichtbare browser op Windows
 
@@ -54,7 +58,7 @@ Een vervolgcontrole gebruikt hoogstens twintig minuten later de vorige bevestigd
 
 ## Controle vóór koppeling
 
-De hulpscripts van de skill zelf vragen Python 3.11 of nieuwer. Windows-modules met `Path.is_junction()` vragen minimaal Python 3.12. Houd die runtime zo nodig apart van de WebUI-venv. Gebruik voor de twee C#-projecten de passende .NET 8 SDK met Windows-targetingpack. Win32- en x64-afhankelijkheden vragen afzonderlijke controle op ARM.
+De hulpscripts van de skill zelf vragen Python 3.11 of nieuwer. Windows-modules met `Path.is_junction()` vragen minimaal Python 3.12. Houd die runtime zo nodig apart van de WebUI-venv. Gebruik voor de C#-projecten de passende .NET 8 SDK met Windows-targetingpack. Win32- en x64-afhankelijkheden vragen afzonderlijke controle op ARM.
 
 1. Kies óf de lichte `ai-beest-auto.py` óf een afzonderlijke aangepaste kopie van de uitgebreide set. Het lichte filter heeft geen pc-dienst nodig en voert geen commando uit. Activeer niet beide filters voor hetzelfde model. Een volledige kopie van de oude omgeving past alleen na controle van elke afhankelijkheid. Hergebruik afzonderlijke routines waar passend.
 2. Bekijk `lokale-waarden.json` en zoek in de eigen kopie naar paden, sleutelpaden, oude aliassen, lokale poorten, absolute interpreterpaden, hardcoded modellen, datums, featurelijsten, verwijzingen naar een gids en de vaste submap `/app/backend/data/qwen-werkplek`. Gebruik een nieuwe afgeschermde persistente datamap met juiste eigenaar. Vervang `LOKALE_DIGEST_1` en `LOKALE_DIGEST_2` uitsluitend door geverifieerde modeldigests, `MODEL_BLOB_LOKAAL` door een gecontroleerde projector indien nodig. Maak een eigen gids en map of verwijder die route. Geef `GIDS_ID_LOKAAL` en `MAP_ID_LOKAAL` nooit willekeurige persoons-ID's. Sla de handmatig afgegeven koppelingen buiten de skill op.

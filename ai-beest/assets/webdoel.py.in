@@ -5,7 +5,7 @@ SITES86={
     'gmail':'mail.google.com','google mail':'mail.google.com','g mail':'mail.google.com','gmail.com':'mail.google.com',
     'www.gmail.com':'mail.google.com','google':'www.google.com','youtube':'www.youtube.com','you tube':'www.youtube.com',
     'google drive':'drive.google.com','google agenda':'calendar.google.com','google calendar':'calendar.google.com',
-    'google maps':'maps.google.com','outlook':'outlook.live.com','github':'github.com','wikipedia':'nl.wikipedia.org',
+    'google maps':'maps.google.com','hotmail':'outlook.live.com','hot mail':'outlook.live.com','outlook':'outlook.live.com','github':'github.com','wikipedia':'nl.wikipedia.org',
     'nu.nl':'www.nu.nl','nos':'nos.nl','chatgpt':'chatgpt.com'
 }
 def tekst86(q):

@@ -1,7 +1,7 @@
 """
 title: Qwen Werkplaats
 description: Vaste lokale werkwijzen met controle en een taakdossier. Gebruikt uitsluitend de gekoppelde Windows-pc en de opdracht van de eigenaar.
-version: 1.3.0
+version: 1.4.0
 """
 import base64,zlib,re,hashlib,time,sqlite3,json,contextlib,asyncio
 from pathlib import Path
@@ -71,6 +71,8 @@ class Tools:
  async def specialist(self,__user__:dict=None,__metadata__:dict=None,__request__=None)->str:
     """Voer de herkende opdracht voor een zichtbaar browservenster, leren, lab, CAD, video, beweging, prognose, training, montage, ontwerp, spel of media eenmaal uit. De oorspronkelijke opdracht bepaalt de invoer."""
     try:
+        if REGIE91 and geldig91(__metadata__,__user__):
+            return await uitvoer93(__request__,__user__,__metadata__)
         vensterdoel86=plandoel90(__metadata__,__user__)
         if vensterdoel86:
             return await venster86(__request__,__user__,__metadata__,vensterdoel86)
@@ -1242,6 +1244,8 @@ async def venster86(request,user,meta,target):
     # De argumenten komen uit de oorspronkelijke gebruikersbeurt, nooit uit een toolantwoord.
     if not BROWSER87:return 'Niet bevestigd. Zichtbare browserbediening is uitgeschakeld.'
     uid,msg,raw=context(user,meta)
+    if REGIE91 and (CONFIG87['browser']!='chrome' or re.search(r'(?i)\b(?:opera|edge|vivaldi|firefox|brave)\b',raw)):
+        return 'Niet bevestigd. De gekozen browser ontbreekt in deze route. Er is niets geopend.'
     if not target or target!=plandoel90(meta,user) or not meta.get('chat_id'):return 'Niet bevestigd. Geef de website en de handeling in één zin.'
     if meta.get('machine_id')!=(STORE/'modelpc').read_text().strip() or not meta.get('machine_id'):
         return 'Niet bevestigd. Selecteer de gekoppelde Windows-pc in de map Mijn pc en stuur de opdracht opnieuw. Er is niets geopend.'
@@ -1304,3 +1308,6 @@ async def venster86(request,user,meta,target):
 
 
 # @@PLAN90@@
+
+# @@TAKEN91@@
+# @@UITVOER93@@

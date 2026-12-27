@@ -1,0 +1,946 @@
+[
+ {
+  "i": "herstel1",
+  "q": "Repareer de rekenfout. Geef de prijs na aftrek van korting y op bedrag x, nooit negatief. Foutieve expressie: x-y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    13
+   ],
+   [
+    1,
+    5,
+    0
+   ],
+   [
+    21,
+    7,
+    14
+   ],
+   [
+    27,
+    21,
+    6
+   ],
+   [
+    101,
+    1,
+    100
+   ],
+   [
+    240,
+    13,
+    227
+   ],
+   [
+    63,
+    9,
+    54
+   ],
+   [
+    400,
+    8,
+    392
+   ],
+   [
+    158,
+    61,
+    97
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel2",
+  "q": "Repareer de rekenfout. Er zijn x mensen en per auto passen y mensen. Hoeveel auto’s zijn minimaal nodig? Foutieve expressie: x//y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    5
+   ],
+   [
+    1,
+    5,
+    1
+   ],
+   [
+    21,
+    7,
+    3
+   ],
+   [
+    27,
+    21,
+    2
+   ],
+   [
+    101,
+    1,
+    101
+   ],
+   [
+    240,
+    13,
+    19
+   ],
+   [
+    63,
+    9,
+    7
+   ],
+   [
+    400,
+    8,
+    50
+   ],
+   [
+    158,
+    61,
+    3
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel3",
+  "q": "Repareer de rekenfout. Verschil tussen x en y, altijd positief of nul. Foutieve expressie: x-y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    6
+   ],
+   [
+    17,
+    4,
+    13
+   ],
+   [
+    1,
+    5,
+    4
+   ],
+   [
+    21,
+    7,
+    14
+   ],
+   [
+    27,
+    21,
+    6
+   ],
+   [
+    101,
+    1,
+    100
+   ],
+   [
+    240,
+    13,
+    227
+   ],
+   [
+    63,
+    9,
+    54
+   ],
+   [
+    400,
+    8,
+    392
+   ],
+   [
+    158,
+    61,
+    97
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel4",
+  "q": "Repareer de rekenfout. Bereken de omtrek van een rechthoek x bij y. Foutieve expressie: x*y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    12
+   ],
+   [
+    17,
+    4,
+    42
+   ],
+   [
+    1,
+    5,
+    12
+   ],
+   [
+    21,
+    7,
+    56
+   ],
+   [
+    27,
+    21,
+    96
+   ],
+   [
+    101,
+    1,
+    204
+   ],
+   [
+    240,
+    13,
+    506
+   ],
+   [
+    63,
+    9,
+    144
+   ],
+   [
+    400,
+    8,
+    816
+   ],
+   [
+    158,
+    61,
+    438
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel5",
+  "q": "Repareer de rekenfout. Geef de eerstvolgende veelvoudgrens van y vanaf x, inclusief x als dit al een veelvoud is. Foutieve expressie: (x//y)*y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    20
+   ],
+   [
+    1,
+    5,
+    5
+   ],
+   [
+    21,
+    7,
+    21
+   ],
+   [
+    27,
+    21,
+    42
+   ],
+   [
+    101,
+    1,
+    101
+   ],
+   [
+    240,
+    13,
+    247
+   ],
+   [
+    63,
+    9,
+    63
+   ],
+   [
+    400,
+    8,
+    400
+   ],
+   [
+    158,
+    61,
+    183
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel6",
+  "q": "Repareer de rekenfout. Zet x seconden om naar hele minuten en tel y extra minuten op. Foutieve expressie: (x+y)//60. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    6
+   ],
+   [
+    17,
+    4,
+    4
+   ],
+   [
+    1,
+    5,
+    5
+   ],
+   [
+    21,
+    7,
+    7
+   ],
+   [
+    27,
+    21,
+    21
+   ],
+   [
+    101,
+    1,
+    2
+   ],
+   [
+    240,
+    13,
+    17
+   ],
+   [
+    63,
+    9,
+    10
+   ],
+   [
+    400,
+    8,
+    14
+   ],
+   [
+    158,
+    61,
+    63
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel7",
+  "q": "Repareer de rekenfout. Kort een voorraad x in tot maximaal y stuks. Foutieve expressie: max(x,y). Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    4
+   ],
+   [
+    1,
+    5,
+    1
+   ],
+   [
+    21,
+    7,
+    7
+   ],
+   [
+    27,
+    21,
+    21
+   ],
+   [
+    101,
+    1,
+    1
+   ],
+   [
+    240,
+    13,
+    13
+   ],
+   [
+    63,
+    9,
+    9
+   ],
+   [
+    400,
+    8,
+    8
+   ],
+   [
+    158,
+    61,
+    61
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel8",
+  "q": "Repareer de rekenfout. Bereken de laatste twee cijfers van het product van x en y als getal. Foutieve expressie: x*y//100. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    68
+   ],
+   [
+    1,
+    5,
+    5
+   ],
+   [
+    21,
+    7,
+    47
+   ],
+   [
+    27,
+    21,
+    67
+   ],
+   [
+    101,
+    1,
+    1
+   ],
+   [
+    240,
+    13,
+    20
+   ],
+   [
+    63,
+    9,
+    67
+   ],
+   [
+    400,
+    8,
+    0
+   ],
+   [
+    158,
+    61,
+    38
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel9",
+  "q": "Repareer de rekenfout. Bepaal het uur op de 24-uursklok na x uur plus y uur. Foutieve expressie: x+y%24. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    6
+   ],
+   [
+    17,
+    4,
+    21
+   ],
+   [
+    1,
+    5,
+    6
+   ],
+   [
+    21,
+    7,
+    4
+   ],
+   [
+    27,
+    21,
+    0
+   ],
+   [
+    101,
+    1,
+    6
+   ],
+   [
+    240,
+    13,
+    13
+   ],
+   [
+    63,
+    9,
+    0
+   ],
+   [
+    400,
+    8,
+    0
+   ],
+   [
+    158,
+    61,
+    3
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel10",
+  "q": "Repareer de rekenfout. Geef het gehele gemiddelde van x en y naar beneden afgerond. Foutieve expressie: x+y//2. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    3
+   ],
+   [
+    17,
+    4,
+    10
+   ],
+   [
+    1,
+    5,
+    3
+   ],
+   [
+    21,
+    7,
+    14
+   ],
+   [
+    27,
+    21,
+    24
+   ],
+   [
+    101,
+    1,
+    51
+   ],
+   [
+    240,
+    13,
+    126
+   ],
+   [
+    63,
+    9,
+    36
+   ],
+   [
+    400,
+    8,
+    204
+   ],
+   [
+    158,
+    61,
+    109
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel11",
+  "q": "Repareer de rekenfout. Eerst wordt x verdubbeld. Tel daar y bij op en beperk het geheel tot 100. Foutieve expressie: 2*(x+y). Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    6
+   ],
+   [
+    17,
+    4,
+    38
+   ],
+   [
+    1,
+    5,
+    7
+   ],
+   [
+    21,
+    7,
+    49
+   ],
+   [
+    27,
+    21,
+    75
+   ],
+   [
+    101,
+    1,
+    100
+   ],
+   [
+    240,
+    13,
+    100
+   ],
+   [
+    63,
+    9,
+    100
+   ],
+   [
+    400,
+    8,
+    100
+   ],
+   [
+    158,
+    61,
+    100
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel12",
+  "q": "Repareer de rekenfout. Bereken de afstand van x tot het dichtstbijzijnde veelvoud van y. Foutieve expressie: x%y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    1
+   ],
+   [
+    1,
+    5,
+    1
+   ],
+   [
+    21,
+    7,
+    0
+   ],
+   [
+    27,
+    21,
+    6
+   ],
+   [
+    101,
+    1,
+    0
+   ],
+   [
+    240,
+    13,
+    6
+   ],
+   [
+    63,
+    9,
+    0
+   ],
+   [
+    400,
+    8,
+    0
+   ],
+   [
+    158,
+    61,
+    25
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel13",
+  "q": "Repareer de rekenfout. Geef het kwadraat van het verschil. Foutieve expressie: x*x-y*y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    36
+   ],
+   [
+    17,
+    4,
+    169
+   ],
+   [
+    1,
+    5,
+    16
+   ],
+   [
+    21,
+    7,
+    196
+   ],
+   [
+    27,
+    21,
+    36
+   ],
+   [
+    101,
+    1,
+    10000
+   ],
+   [
+    240,
+    13,
+    51529
+   ],
+   [
+    63,
+    9,
+    2916
+   ],
+   [
+    400,
+    8,
+    153664
+   ],
+   [
+    158,
+    61,
+    9409
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel14",
+  "q": "Repareer de rekenfout. Verdeel x artikelen over y bakken. Geef het aantal overblijvende artikelen na gelijke verdeling. Foutieve expressie: x//y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    1
+   ],
+   [
+    1,
+    5,
+    1
+   ],
+   [
+    21,
+    7,
+    0
+   ],
+   [
+    27,
+    21,
+    6
+   ],
+   [
+    101,
+    1,
+    0
+   ],
+   [
+    240,
+    13,
+    6
+   ],
+   [
+    63,
+    9,
+    0
+   ],
+   [
+    400,
+    8,
+    0
+   ],
+   [
+    158,
+    61,
+    36
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel15",
+  "q": "Repareer de rekenfout. Wat moet ik minimaal bij x optellen zodat het deelbaar door y wordt? Foutieve expressie: y-x%y. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    0
+   ],
+   [
+    17,
+    4,
+    3
+   ],
+   [
+    1,
+    5,
+    4
+   ],
+   [
+    21,
+    7,
+    0
+   ],
+   [
+    27,
+    21,
+    15
+   ],
+   [
+    101,
+    1,
+    0
+   ],
+   [
+    240,
+    13,
+    7
+   ],
+   [
+    63,
+    9,
+    0
+   ],
+   [
+    400,
+    8,
+    0
+   ],
+   [
+    158,
+    61,
+    25
+   ]
+  ],
+  "lim": 70
+ },
+ {
+  "i": "herstel16",
+  "q": "Repareer de rekenfout. Tel 21 procent btw bij x op, rond het totaal omlaag en tel dan y erbij. Foutieve expressie: 121*(x+y)//100. Geef alleen één Python-expressie na return zonder return of uitleg. Alleen x, y, gehele getallen, + - * // % haakjes, min, max en abs zijn toegestaan. x is een niet-negatief geheel getal, y een positief geheel getal.",
+  "g": 12,
+  "z": "herstel",
+  "a": [
+   [
+    0,
+    6,
+    6
+   ],
+   [
+    17,
+    4,
+    24
+   ],
+   [
+    1,
+    5,
+    6
+   ],
+   [
+    21,
+    7,
+    32
+   ],
+   [
+    27,
+    21,
+    53
+   ],
+   [
+    101,
+    1,
+    123
+   ],
+   [
+    240,
+    13,
+    303
+   ],
+   [
+    63,
+    9,
+    85
+   ],
+   [
+    400,
+    8,
+    492
+   ],
+   [
+    158,
+    61,
+    252
+   ]
+  ],
+  "lim": 70
+ }
+]

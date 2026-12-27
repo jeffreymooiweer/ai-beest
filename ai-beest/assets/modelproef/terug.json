@@ -1,0 +1,1254 @@
+[
+ {
+  "i": "relketen1",
+  "q": "Alleen een plan op papier. Een ingesproken versie moet uit het rapport komen. Het rapport bevat een afbeelding van de cijfers die ik online wil opzoeken. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "opslaan",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "beeld",
+    "opslaan",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relketen2",
+  "q": "Alleen een plan op papier. Het PDF-bestand met een grafiek moet het resultaat van een Python analyse van webbronnen tonen. Het beeld voor de grafiek wordt met de uitkomst gemaakt. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "beeld",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relketen3",
+  "q": "Alleen een plan op papier. De afbeelding voor de presentatie hangt af van de berekening met Python van de gegevens van twee websites. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "rekenen",
+    "beeld"
+   ]
+  }
+ },
+ {
+  "i": "relketen4",
+  "q": "Alleen een plan op papier. Zoek online naar de tarieven en bereken uit de tarieven de kosten voor een voorbeeld en bewaar die kosten in een rapport dat ook hardop moet kunnen worden gelezen. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "opslaan",
+       "rekenen",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "rekenen",
+    "opslaan",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relketen5",
+  "q": "Alleen een plan op papier. Het rapport sluit af met een percentage uit het script. Het script lees ik in na het downloaden van de software. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\ninstalleren = software ophalen of installeren\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "installeren",
+       "opslaan",
+       "rekenen"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "installeren",
+    "code",
+    "rekenen",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relketen6",
+  "q": "Alleen een plan op papier. Ik wil twee bronnen op internet raadplegen en de gegevens met Python analyseren en met die analyse een illustratie voor een rapport maken. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "beeld",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relketen7",
+  "q": "Alleen een plan op papier. Maak een plan voor een filmpje met een voice-over die gebaseerd is op een document met een tekening van een onderwerp dat op internet is onderzocht. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "opslaan",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "beeld",
+    "opslaan",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relketen8",
+  "q": "Alleen een plan op papier. De muziek op de achtergrond moet passen bij de ingesproken tekst van het document met informatie uit bronnen op internet. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nmuziek = muziek, soundtrack of jingle maken\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "muziek",
+       "opslaan",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "opslaan",
+    "spreken",
+    "muziek"
+   ]
+  }
+ },
+ {
+  "i": "relketen9",
+  "q": "Alleen een plan op papier. Bereken het aantal seconden muziek voor het voorlezen van het document. Het document moet gebaseerd zijn op twee websites. Pas de lengte van die muziek aan de gevonden duur aan. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nmuziek = muziek, soundtrack of jingle maken\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 5,
+     "maxItems": 5,
+     "items": {
+      "type": "string",
+      "enum": [
+       "muziek",
+       "opslaan",
+       "rekenen",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "opslaan",
+    "spreken",
+    "rekenen",
+    "muziek"
+   ]
+  }
+ },
+ {
+  "i": "relketen10",
+  "q": "Alleen een plan op papier. Ik wil een tekening laten maken op basis van een PDF met bedragen uit een berekening op basis van gegevens van internet. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "opslaan",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "rekenen",
+    "opslaan",
+    "beeld"
+   ]
+  }
+ },
+ {
+  "i": "relketen11",
+  "q": "Alleen een plan op papier. De op het web gevonden dataset gaat in Python voor verwerking. Gebruik de uitvoer van die code in een rapport en laat het rapport hardop uitspreken. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "opslaan",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "opslaan",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relketen12",
+  "q": "Alleen een plan op papier. Ik wil een script om het percentage fouten te berekenen op basis van cijfers uit twee online artikelen en dat percentage tevens opslaan in een tabel. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "opslaan",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "rekenen",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relextra1",
+  "q": "Maak alleen een stappenplan voor dit project. De ingesproken rondleiding is de basis voor de muziek. Lees hiervoor het rapport over de geschiedenis van het pand dat we met bronnen van internet samenstellen. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nmuziek = muziek, soundtrack of jingle maken\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "muziek",
+       "opslaan",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "opslaan",
+    "spreken",
+    "muziek"
+   ]
+  }
+ },
+ {
+  "i": "relextra2",
+  "q": "Maak alleen een stappenplan voor dit project. Bereken het aantal sprekers op het congres aan de hand van de online lijst. Beschrijf het resultaat in een document en spreek de tekst van dat document hardop uit. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "opslaan",
+       "rekenen",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "rekenen",
+    "opslaan",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relextra3",
+  "q": "Maak alleen een stappenplan voor dit project. Het programma in Python moet de aantallen uit de al gemaakte illustratie halen. Deze tekening volgt uit het nieuwe rapport dat op de bronnen van de gemeente berust. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "opslaan",
+    "beeld",
+    "code"
+   ]
+  }
+ },
+ {
+  "i": "relextra4",
+  "q": "Maak alleen een stappenplan voor dit project. De muziek is afgeleid van de kleurverdeling in de poster. De poster moet de uitkomst van mijn berekening op basis van online cijfers weergeven. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nmuziek = muziek, soundtrack of jingle maken\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "muziek",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "rekenen",
+    "beeld",
+    "muziek"
+   ]
+  }
+ },
+ {
+  "i": "relextra5",
+  "q": "Maak alleen een stappenplan voor dit project. Ik wil de cijfers die ik op internet vind met Python ontdubbelen. Van de opgeschoonde lijst wil ik het gemiddelde berekenen. Verwerk dat gemiddelde in een PDF. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "opslaan",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "rekenen",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relextra6",
+  "q": "Maak alleen een stappenplan voor dit project. De tekening moet gebaseerd zijn op de jingle. De jingle wordt gecomponeerd bij de ingesproken tekst van een nog te schrijven document. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nmuziek = muziek, soundtrack of jingle maken\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "muziek",
+       "opslaan",
+       "spreken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "opslaan",
+    "spreken",
+    "muziek",
+    "beeld"
+   ]
+  }
+ },
+ {
+  "i": "relextra7",
+  "q": "Maak alleen een stappenplan voor dit project. De bijbehorende voice-over beschrijft de poster. Gebruik in de poster de toonhoogtes van een nog te maken muziekstuk dat door een script wordt samengesteld. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nmuziek = muziek, soundtrack of jingle maken\nspreken = spraak of voice-over maken",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "muziek",
+       "spreken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "code",
+    "muziek",
+    "beeld",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relextra8",
+  "q": "Maak alleen een stappenplan voor dit project. Voor de PDF heb ik een percentage nodig dat wordt afgeleid van de speelduur van de nieuwe muziek. De muziek wordt gemaakt bij een foto die nog moet worden ontworpen. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nmuziek = muziek, soundtrack of jingle maken\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "muziek",
+       "opslaan",
+       "rekenen"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "beeld",
+    "muziek",
+    "rekenen",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relextra9",
+  "q": "Maak alleen een stappenplan voor dit project. Ik wil een verhaal maken dat ik hardop lees. Baseer dit verhaal op mijn nieuwe illustratie. Mijn illustratie is gebaseerd op het rapport dat een Python programma gaat samenstellen. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "spreken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "code",
+    "opslaan",
+    "beeld",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relextra10",
+  "q": "Maak alleen een stappenplan voor dit project. De uitkomst van de berekening bepaalt het tempo van de jingle. Ik wil het getal uit een Python analyse halen met data die nog online moeten worden opgezocht. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\nmuziek = muziek, soundtrack of jingle maken\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "muziek",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "rekenen",
+    "muziek"
+   ]
+  }
+ },
+ {
+  "i": "relextra11",
+  "q": "Maak alleen een stappenplan voor dit project. Een nieuw Python programma moet de speelduur van mijn nog te maken jingle vaststellen. De jingle sluit aan bij de ingesproken versie van een nog te schrijven document. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\nmuziek = muziek, soundtrack of jingle maken\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "muziek",
+       "opslaan",
+       "spreken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "opslaan",
+    "spreken",
+    "muziek",
+    "code"
+   ]
+  }
+ },
+ {
+  "i": "relextra12",
+  "q": "Maak alleen een stappenplan voor dit project. De bronnen op internet vormen de basis voor het document. Een nieuw script haalt uit dat document de trefwoorden waarmee we een afbeelding gaan maken. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "opslaan",
+    "code",
+    "beeld"
+   ]
+  }
+ },
+ {
+  "i": "relextra13",
+  "q": "Maak alleen een stappenplan voor dit project. De voice-over volgt het ritme van de nieuwe soundtrack. Die maak ik op basis van de cijfers uit de berekening met gegevens van twee websites. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nmuziek = muziek, soundtrack of jingle maken\nrekenen = een getal of percentage bepalen\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "muziek",
+       "rekenen",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "rekenen",
+    "muziek",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relextra14",
+  "q": "Maak alleen een stappenplan voor dit project. Laat de illustratie de essentie van de voice-over weergeven. De tekst hiervoor komt uit de PDF die de resultaten van een nog te bouwen script beschrijft. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "spreken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "code",
+    "opslaan",
+    "spreken",
+    "beeld"
+   ]
+  }
+ },
+ {
+  "i": "relextra15",
+  "q": "Maak alleen een stappenplan voor dit project. Ik wil via internet de uitslagen achterhalen. Die gegevens zijn nodig voor een te maken poster waaruit mijn nieuwe Python programma de percentages zal berekenen. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "beeld",
+    "code",
+    "rekenen"
+   ]
+  }
+ },
+ {
+  "i": "relextra16",
+  "q": "Maak alleen een stappenplan voor dit project. Mijn Python script gaat de kleuren uit een te ontwerpen tekening tellen. Schrijf de uitkomst daarvan in een rapport en lees de cijfers uit dat rapport hardop. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nspreken = spraak of voice-over maken",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "spreken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "beeld",
+    "code",
+    "opslaan",
+    "spreken"
+   ]
+  }
+ },
+ {
+  "i": "relextra17",
+  "q": "Maak alleen een stappenplan voor dit project. Gebruik een nieuw script om de precieze opnamelengte te bepalen van de ingesproken beschrijving van de poster die nog op basis van twee websites moet worden gemaakt. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "beeld",
+    "spreken",
+    "code"
+   ]
+  }
+ },
+ {
+  "i": "relextra18",
+  "q": "Maak alleen een stappenplan voor dit project. De percentages voor het rapport worden berekend uit de statistieken van een nieuw script dat gegevens haalt uit de online catalogus. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nrekenen = een getal of percentage bepalen\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "code",
+       "opslaan",
+       "rekenen",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "rekenen",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relextra19",
+  "q": "Maak alleen een stappenplan voor dit project. Maak een document met een uitleg van de nog te maken illustratie. Deze illustratie wordt gebaseerd op de door Python gesorteerde gegevens uit de online archieven. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\ncode = een script maken of een analyse met code uitvoeren\nopslaan = rapport, bestand of document maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 4,
+     "maxItems": 4,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "code",
+       "opslaan",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "code",
+    "beeld",
+    "opslaan"
+   ]
+  }
+ },
+ {
+  "i": "relextra20",
+  "q": "Maak alleen een stappenplan voor dit project. De soundtrack en de timing hangen helemaal af van de ingesproken toelichting bij de nieuwe tekening. Die tekening berust op een berekening op basis van twee websites. Voer niets uit.",
+  "sys": "Je bent procesplanner. Bepaal de tijdsvolgorde om het beschreven eindresultaat te krijgen. Lees achterstevoren vanaf het gewenste resultaat. Wat levert de invoer voor wat? Een bron of ingrediënt moet klaar zijn VOORDAT het resultaat kan worden gemaakt. De volgorde waarin iemand de woorden noemt kan dus precies omgekeerd zijn. Voorbeeld: 'De verpakking bevat een cadeau waarvoor je het materiaal uit de winkel nodig hebt.' Correct is winkel, cadeau, verpakking. Als B afhangt van A, zet A vóór B. Als A wordt gemaakt met B, zet B vóór A. Start bij de eerste benodigde invoer. Controleer of elke stap de invoer voor de volgende levert. Gebruik elk van deze codes eenmaal. Geef uitsluitend JSON met de codes in uitvoeringsvolgorde. Doe niets op de computer.\nBeschikbare codes:\nbeeld = afbeelding of poster maken\nmuziek = muziek, soundtrack of jingle maken\nrekenen = een getal of percentage bepalen\nspreken = spraak of voice-over maken\nzoeken = bronnen op internet raadplegen",
+  "g": 14,
+  "fmt": {
+   "type": "object",
+   "properties": {
+    "volgorde": {
+     "type": "array",
+     "minItems": 5,
+     "maxItems": 5,
+     "items": {
+      "type": "string",
+      "enum": [
+       "beeld",
+       "muziek",
+       "rekenen",
+       "spreken",
+       "zoeken"
+      ]
+     }
+    }
+   },
+   "required": [
+    "volgorde"
+   ],
+   "additionalProperties": false
+  },
+  "lim": 96,
+  "z": "json",
+  "a": {
+   "volgorde": [
+    "zoeken",
+    "rekenen",
+    "beeld",
+    "spreken",
+    "muziek"
+   ]
+  }
+ }
+]

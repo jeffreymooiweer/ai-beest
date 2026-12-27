@@ -2,6 +2,8 @@
 
 Houd versies, temperatuur, context, profiel, promptset en gelijktijdige belasting gelijk bij een vergelijking. Gebruik eerst synthetische voorbeelden. Noteer geaccepteerde wachttijd en twee echte gebruikstaken. Deze eigen Nederlandse rookproeven meten eenvoudige fouten en doorlooptijd. Presenteer ze niet als officiële modelranglijst of bewijs van algemene intelligentie.
 
+Voor een vergelijking van meerdere lokale modellen is er ook [een vaste modelproef](modelproef.md) met 500 opdrachten en aparte proeven voor planning en rekenen. Houd de gewone chatcontrole hieronder in de eindtest. De ruwe proef meet de modellen los van de filters en pc-koppelingen.
+
 ## Eerst de kosten begrenzen
 
 Vraag alleen toestemming voor ontbrekende, betaalde of grote downloads. Test eerst één prompt en acht korte vragen. Doe de langere meting alleen als de eerste stap stabiel is en de gebruiker de tijd daarvoor heeft. Voer de proeven na elkaar uit. Gebruik voor alle bestandsnamen een nieuwe sessiemap. Vervang `S` door het pad van de scripts.

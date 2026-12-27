@@ -107,9 +107,15 @@ def main():
     a.add_argument('plan');a.add_argument('--uitvoeren',action='store_true');a.add_argument('--poort',type=int,default=3000);a.add_argument('--modelpoort',type=int,default=11435)
     a.add_argument('--ollama',default='http://127.0.0.1:11434');a.add_argument('--map',type=Path);a.add_argument('--versie')
     a.add_argument('--web-image');a.add_argument('--model-image');a.add_argument('--accelerator',choices=['cpu','cuda','rocm'],default='cpu')
+    a.add_argument('--kandidaat',help='Test één extra kandidaat uit het herberekende plan.')
     x=a.parse_args();p=geldig(x.plan)
+    if x.kandidaat:
+        if x.actie not in ('modellen','ophalen') or x.kandidaat not in [r['model']for r in p['kandidaten']]:
+            raise ValueError('Kies voor deze proef één voorgestelde kandidaat uit overzicht.')
+        p={**p,'snel':x.kandidaat,'diep':x.kandidaat}
     if x.actie=='overzicht':
         print(p['backend'],modelnamen(p),p['basiscontext'])
+        for r in p['kandidaten']:print('Optionele proef',r['model'],r['extra_gib'],'GiB extra begroot voor',r['proef'])
         for r in phases():
             if int(r['nr'])in p['fasen']:print(r['nr'],r['techniek'],'|',r['bewijs'])
         return

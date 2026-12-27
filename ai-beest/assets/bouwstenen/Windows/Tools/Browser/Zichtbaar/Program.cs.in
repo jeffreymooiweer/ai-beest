@@ -173,7 +173,7 @@ internal static class Program {
                     if(tab&&!Visible(h))continue;
                     var now=Check(h,host);
                     if(now==""){first.Remove(h);continue;}
-                    if(tab&&TabCount(h)<=before.GetValueOrDefault(h)){first.Remove(h);continue;}
+                    if(tab&&TabCount(h)!=before.GetValueOrDefault(h)+1){first.Remove(h);continue;}
                     if(!first.TryGetValue(h,out var hit)||hit.value!=now){
                         first[h]=(sw.ElapsedMilliseconds,now);continue;
                     }

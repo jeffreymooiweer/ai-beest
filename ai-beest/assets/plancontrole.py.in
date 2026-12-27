@@ -5,7 +5,7 @@ DOEL90={'GMAIL':'mail.google.com','VIDEO':'www.youtube.com','DRIVE':'drive.googl
         'MAPS':'maps.google.com','AGENDA':'calendar.google.com','OUTLOOK':'outlook.live.com',
         'GITHUB':'github.com','WIKI':'nl.wikipedia.org','GOOGLE':'www.google.com',
         'NOS':'nos.nl','NU':'www.nu.nl','CHATGPT':'chatgpt.com','BLANK':'newtab'}
-DIENST90={'gmail':'GMAIL','youtube':'VIDEO','outlook':'OUTLOOK','github':'GITHUB','wikipedia':'WIKI',
+DIENST90={'gmail':'GMAIL','youtube':'VIDEO','hotmail':'OUTLOOK','outlook':'OUTLOOK','github':'GITHUB','wikipedia':'WIKI',
           'chatgpt':'CHATGPT','nos':'NOS','notepad':'NOTEPAD','kladblok':'NOTEPAD',
           'calculator':'CALCULATOR','rekenmachine':'CALCULATOR'}
 def bron90(meta):
@@ -45,7 +45,7 @@ def naam90(q):
             if (len(t)==len(word) and sum(x!=y for x,y in zip(t,word))<=1)or difflib.SequenceMatcher(None,t,word).ratio()>=1-1/len(word):
                 names.add(k)
     if 'you tube'in s:names.add('VIDEO')
-    if 'g mail'in s:names.add('GMAIL')
+    if re.search(r'\b(?:g|google)[ -]?mail\b',s):names.add('GMAIL')
     return names
 
 def site90(v):
