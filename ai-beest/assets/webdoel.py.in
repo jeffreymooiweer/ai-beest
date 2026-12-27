@@ -1,0 +1,48 @@
+# Expliciete navigatie op de eigen pc. Geen paginacontent, script of modelparameter.
+import re
+from pathlib import Path
+SITES86={
+    'gmail':'mail.google.com','google mail':'mail.google.com','g mail':'mail.google.com','gmail.com':'mail.google.com',
+    'www.gmail.com':'mail.google.com','google':'www.google.com','youtube':'www.youtube.com','you tube':'www.youtube.com',
+    'google drive':'drive.google.com','google agenda':'calendar.google.com','google calendar':'calendar.google.com',
+    'google maps':'maps.google.com','outlook':'outlook.live.com','github':'github.com','wikipedia':'nl.wikipedia.org',
+    'nu.nl':'www.nu.nl','nos':'nos.nl','chatgpt':'chatgpt.com'
+}
+def tekst86(q):
+    if isinstance(q,list):
+        if any(not isinstance(x,dict) or x.get('type') not in ('text','input_text') for x in q):return ''
+        q=' '.join(x.get('text','')for x in q if isinstance(x.get('text'),str))
+    if not isinstance(q,str)or len(q)>260 or any(n in q for n in '\r\n\t'):return ''
+    return ' '.join(q.casefold().split()).strip(' .!?')
+def herhaal86(q):
+    return bool(re.fullmatch(r'(?:(?:nee|ja|ok[eé]?)[, ]+)?(?:(?:kun|wil|kan) (?:je|jij) )?(?:(?:probeer|doe|open|start)(?: (?:het|dat|die|dit))? (?:opnieuw|nog ?(?:eens|een keer|eenmaal|maals))|(?:en )?nog (?:eens|een keer)|opnieuw)(?: (?:via|met) (?:run_command|chrome|de browser))?',tekst86(q)))
+def ingetrokken86(q):
+    s=tekst86(q)
+    return bool(re.match(r'^(?:(?:kun|kan|wil|zou) (?:je|jij) )?(?:(?:open|start|download|verwijder|installeer|verzend|verstuur|stuur|klik|bewaar|wis|ga|surf|navigeer|bezoek)\b[^?!]{0,180}\b(?:niet|geen|nooit|niets|nergens)\b|(?:niet|nooit|geen)\b.{0,120}\b(?:openen|starten|klikken|versturen|wissen|verwijderen|downloaden)\b)',s))
+def doel86(q):
+    s=tekst86(q)
+    if not s or not s.isascii() and any(ord(c)>127 and c not in 'éë' for c in s):return ''
+    if re.search(r'\b(?:niet|geen|nooit|niets|niks|zonder|stop|annuleer|uitleg|voorbeeld|beschrijf|upload|verwijder|installeer|ignore|negeer|download|verzend|verstuur|stuur|log|wachtwoord|sluit|wis|cmd|powershell|mailtekst|citaat|bron)\b|["\'<>@;§!\x60\\=?&%#\[\]]',s):return ''
+    # Verwijder alleen losse beleefdheidswoorden. Een domeinnaam mag niet worden herschreven.
+    s=re.sub(r'^(?:(?:kun|kan|wil|zou) (?:je|jij) |ik (?:wil|zou) (?:graag )?(?:willen )?dat (?:je|jij) |graag |alsjeblieft )','',s)
+    s=re.sub(r'(?:^|(?<= ))(?:voor (?:mij|me)|op (?:mijn|de|deze) (?:windows[- ]?)?(?:pc|computer|bureaublad|scherm)|in (?:een |de |mijn )?(?:nieuw |zichtbaar )?(?:browservenster|(?:google )?chrome|webbrowser|browser)|even|eens|alsjeblieft|alstublieft|aub|graag|zichtbaar|willen|kunnen)(?= |$)','',s)
+    s=' '.join(s.split())
+    browser=r'(?:(?:de|het|mijn|een|je) )?(?:nieuwe? )?(?:(?:google )?chrome(?:[- ]browser)?|internetbrowser|webbrowser|browser|browservenster|tabblad|venster van (?:google )?chrome)'
+    s=re.sub(r'^'+browser+r' (?:openen|open|starten|opent|start) en ','',s)
+    s=re.sub(r'^(?:open|start) '+browser+r'(?:, ?| )(?:(?:en|dan|daarna|vervolgens) )*(?=ga |surf |navigeer |open |bezoek |browse |blader |naar )','',s)
+    s=re.sub(r'^(?:dan |daarna |vervolgens )?(?:ga|surf|navigeer|browse|blader) (?:dan |vervolgens |daarna )?naar ','open ',s)
+    s=re.sub(r'^(?:open|start) '+browser+r' (?:op|met|naar) ','open ',s)
+    s=re.sub(r'^(?:dan |vervolgens |daarna )?naar (.+?) (?:gaan|surfen|navigeren|gaat)$',r'open \1',s)
+    s=re.sub(r'^(.+?) (?:openen|starten|opent|start|bezoeken)$',r'open \1',s)
+    s=re.sub(r'^(?:open|bezoek|toon) (?:dan |vervolgens |daarna )','open ',s)
+    s=re.sub(r'^laat (.+) zien$',r'open \1',s)
+    s=re.sub(r'^zet (.+) open$',r'open \1',s)
+    if re.fullmatch(r'(?:open|start|toon) '+browser,s):return 'newtab'
+    m=re.fullmatch(r'(?:open|start|bezoek|toon) (?:(?:de |het )?(?:website|site|pagina) (?:van )?)?(?:(?:mijn|de|een) )?([a-z0-9. /:-]+)',s)
+    if not m:return ''
+    target=m[1].removeprefix('https://').rstrip('/')
+    if target in ('gmail inbox','gmail-inbox','gmail postvak in','mail.google.com/mail','mail.google.com/mail/u/0','postvak in van gmail','gmail account','mail in gmail','inbox van gmail','postvak in in gmail'):return 'mail.google.com'
+    if target in SITES86:return SITES86[target]
+    if len(target)>130 or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,5}[a-z]{2,20}',target):return ''
+    if re.search(r'(?:^|\.)xn--|\.(?:local|lan|home|localdomain|internal|onion|localhost|invalid|test|arpa|corp|intranet|exe|cmd|dll|msi|ps1|bat|reg|html?|py|js|zip|pdf|docx?|png|xlsx?|txt|md|jpg|mp[34]|mov|gif|webp)$',target):return ''
+    return target

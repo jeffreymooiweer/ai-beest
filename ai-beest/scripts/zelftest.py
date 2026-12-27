@@ -4,6 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 from contextlib import redirect_stdout
 import beest,lokaal,bouw,meet,vergelijk,keuze,gewichten
+import proefcontrole
 def profiel(**extra):
     return dict(dict(opstelling='een',webui='native',doel='balans',familie='standaard',toegang='lokaal',gebruik='prive',bediening='uit',netwerk='download',modules=['basis'],max_gib=80,gebruikers=1),**extra)
 def hw(v='amd',ram=128,vr=16,free=200,os='Windows'):
@@ -12,6 +13,21 @@ def make(h=None,**extra):return beest.plan(profiel(**extra),h or hw())
 def code(p,**extra):
     scope={};exec(bouw.filtertekst(bouw.config(p,**extra)),scope);return scope
 class Pakket(unittest.TestCase):
+    def test_antwoordstroom(self):
+        proefcontrole.antwoordstroom(make())
+    def test_praktijk_en_filters(self):
+        licht=proefcontrole.filters(make())
+        proefcontrole.filters(make(hw('cpu',8,0,100,'Linux'),doel='snel'))
+        proefcontrole.reeksen(licht)
+        self.assertEqual(proefcontrole.rekenen(licht),375)
+        with self.assertRaises(ValueError):bouw.config(make(),venster=True)
+        with self.assertRaises(ValueError):bouw.config(make(modules=['basis','pc'],bediening='bevestigen'),venster=True)
+        with self.assertRaises(ValueError):bouw.config(make(),alias='../fout')
+        proef=code(make(),alias='ai-beest-proef')
+        self.assertTrue(proef['actief']({'model':'ai-beest-proef'},{}))
+        self.assertFalse(proef['actief']({'model':'ai-beest-auto'},{}))
+        uitgebreid=proefcontrole.referentie(make(modules=['basis','pc'],bediening='bevestigen',netwerk='internet'))
+        self.assertEqual(proefcontrole.browser((licht,*uitgebreid)),649)
     def test_fases(self):
         r=beest.phases()
         self.assertEqual(list(range(1,85)),[int(x['nr'])for x in r])
@@ -124,7 +140,7 @@ class Pakket(unittest.TestCase):
         with tempfile.TemporaryDirectory()as d,redirect_stdout(io.StringIO()):
             target=Path(d)/'uit'
             bouw.bouw(p,target,bouw.config(p),'C:/AI-Beest')
-            self.assertEqual(len(list(target.rglob('*.in'))),106)
+            self.assertEqual(len(list(target.rglob('*.in'))),108)
             for x in target.rglob('*.in'):
                 s=x.read_text('utf8')
                 self.assertNotIn('__APP',s);self.assertNotIn('__WERK',s)

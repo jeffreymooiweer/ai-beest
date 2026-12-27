@@ -1,12 +1,59 @@
 """
 title: AI-Beest Auto
 description: Lokale modelkeuze voor alleen het gekoppelde werkruimtemodel.
-version: 1.0.0
+version: 1.1.0
 """
 # Alleen aan ai-beest-auto koppelen, nooit als globaal filter aanzetten.
 __HERKENNING__
 
 CFG = __INSTELLINGEN__
+# @@OPTIES87@@
+# @@WEB87@@
+# @@TEKST87@@
+# @@STAND87@@
+
+def lokaal87(meta):
+    # Het lichte filter heeft zelf geen toegang tot Tether.
+    return False
+
+def only17(body,names):
+    return {k:v for k,v in body.items() if k not in
+            ('tools','tool_choice','parallel_tool_calls','functions','function_call')}
+
+def note17(body,note):
+    ms=body['messages']
+    if any(m.get('role')=='system' and m.get('content')==note for m in ms):return body
+    return {**body,'messages':[dict(role='system',content=note),*ms]}
+
+def actief(body,meta):
+    return (CFG['alias'] in (body.get('model'),meta.get('model_id'),meta.get('selected_model_id'))
+            and not meta.get('task') and not meta.get('automation_id'))
+
+def opdracht(q,meta):
+    if meta.get('files') or (meta.get('user_message')or{}).get('files'):return ''
+    ft=meta.get('features')or{}
+    if ft.get('image_generation') or ft.get('voice'):return ''
+    if doel86(q) or browservraag87(q,meta):return 'browser'
+    if ingetrokken86(q):return 'stop'
+    return tekstprofiel87(q,meta,'standaard',[],True)
+
+def status(mode,meta):
+    if mode=='stop':return 'Geen actie uitgevoerd.'
+    if mode=='browser':
+        if not meta.get('machine_id'):return 'Er is niets geopend. Selecteer de gekoppelde pc in Open WebUI. Voor zichtbare bediening is de aparte browserkoppeling nodig.'
+        return 'Deze chat heeft geen geverifieerde browserkoppeling. Er is niets geopend.'
+    return ''
+
+def vervolg(q,msgs,meta):
+    if meta.get('files') or meta.get('automation_id') or meta.get('task'):return ''
+    vragen=[tekst(m.get('content')) for m in msgs if m.get('role')=='user']
+    if len(vragen)<2 or len(vragen)>50 or vragen[-1].strip()!=q:return ''
+    if herhaal86(q):
+        ouder=next((v for v in reversed(vragen[:-1]) if not herhaal86(v)),'')
+        return status('browser',meta) if doel86(ouder) else ''
+    if re.search(r'(?i)\b(?:huidige stand|tussenstand|grootste aantal|hoeveel (?:heeft|hebben|bevat|krijgt) (?:\w+ ){1,3}nu|totaal van beide)\b',q):
+        return state30(vragen)
+    return ''
 
 def compact(msg,budget):
     s=msg.get('content')
@@ -35,21 +82,25 @@ def beslis(q,meta=None):
             n,_=keuze85(q,meta)
             if n in CFG['routes'] and (not re.search(r'(?i)\bverwijder\b',q) or n==34):fase=n
         except (KeyError,ValueError,TypeError,IndexError):pass
+    mode=opdracht(q,meta)
+    if mode in ('browser','stop','exact87','vertaal87','vertolk87'):fase=0
     if fase:diep=False
+    elif not override:
+        if mode in ('reden87','techniek87','vertolk87'):diep=True
+        elif mode in ('exact87','vertaal87','browser','stop'):diep=False
     return CFG['diep' if diep else 'snel'],diep,fase
 
 class Filter:
     def __init__(self):
         self.toggle=False
-    def toepassen(self,body,meta):
-        alias=CFG['alias']
-        if alias not in (body.get('model'),meta.get('model_id'),meta.get('selected_model_id')):return body
-        if meta.get('task') or meta.get('automation_id'):return body
+    def toepassen(self,body,meta,definitief=True):
+        if not actief(body,meta):return body
         msgs=body.get('messages') or []
         last=next((m for m in reversed(msgs) if m.get('role')=='user'),{})
         q=tekst((meta.get('user_message') or {}).get('content')) or tekst(last.get('content'))
-        if not q.strip():return body
-        model,diep,n=beslis(q.strip(),meta)
+        q=q.strip()
+        if not q:return body
+        model,diep,n=beslis(q,meta)
         def image_file(f):
             if not isinstance(f,dict):return False
             file=f.get('file') or {}
@@ -57,15 +108,28 @@ class Filter:
             return f.get('type')=='image' or str(f.get('mime_type','')).startswith('image/') or name.endswith(('.jpg','.jpeg','.png','.webp','.avif','.gif','.bmp','.heic'))
         if any(image_file(f) for f in meta.get('files') or []) or any(m.get('images') or isinstance(m.get('content'),list) and any(isinstance(i,dict) and i.get('type') in ['image','image_url','input_image'] for i in m['content']) for m in msgs):
             if model not in CFG['visie']:return body
-        b={**body,'model':model}
-        if CFG['denk']!='uit':
-            b['think']=(CFG['denk'] if CFG['denk']!='bool' else True) if diep else False
+        b=denkoptie87({**body,'model':model},CFG['denk'],diep)
         opt=dict(b.get('options') or {})
         opt['num_ctx']=CFG['context'][model]
+        if 'num_ctx'in b:b['num_ctx']=opt['num_ctx']
         if 'temperature' not in opt:opt['temperature']=0.2 if diep else 0.35
         b['options']=opt
         msgs=[compact(m,max(1024,min(6000,opt['num_ctx']//2)))for m in msgs]
         b['messages']=msgs
+        idx=max((i for i,m in enumerate(msgs) if m.get('role')=='user'),default=-1)
+        follow=idx<0 or any(m.get('role')=='tool' or m.get('tool_calls')for m in msgs[idx+1:])
+        mode=opdracht(q,meta) if not n and not follow else ''
+        vast=vervolg(q,msgs,meta) if not n and not follow else ''
+        if mode or vast:
+            b=only17(b,set())
+            meta['tools']={}
+            meta['deferred_tools']=set()
+            if definitief:
+                antwoord=vast or status(mode,meta)
+                if antwoord:
+                    b['messages']=[dict(role='system',content='Geef uitsluitend de volgende geverifieerde status.'),dict(role='user',content=antwoord)]
+                else:
+                    b=pas87(b,meta,q,mode,int(diep),msgs,idx)
         if n and msgs and msgs[-1].get('role')=='user':
             # De lokale tool valideert zelf de echte opdracht, gebruiker en fase.
             naam=CFG['routes'][n]
@@ -76,7 +140,27 @@ class Filter:
                     b['messages']=[{'role':'system','content':hint},*msgs]
         return b
     async def inlet(self,body:dict,__metadata__:dict=None)->dict:
-        return self.toepassen(body,__metadata__ or {})
+        return self.toepassen(body,__metadata__ or {},False)
     async def request(self,body:dict,__metadata__:dict=None)->dict:
         return self.toepassen(body,__metadata__ or {})
+    async def outlet(self,body:dict,__metadata__:dict=None)->dict:
+        meta=__metadata__ or {}
+        ms=body.get('messages')or[]
+        if not actief(body,meta) or not ms or ms[-1].get('role')!='assistant':return body
+        if body.get('id') and ms[-1].get('id')!=body['id']:return body
+        idx=max((i for i,m in enumerate(ms) if m.get('role')=='user'),default=-1)
+        if idx<0 or any(m.get('role')=='tool' or m.get('tool_calls')for m in ms[idx+1:]):return body
+        if any(m.get('files') or m.get('images') for m in ms[idx:]):return body
+        msg=ms[-1];out=msg.get('output')or[]
+        if msg.get('error') or any(x.get('type')in ('function_call','function_call_output')for x in out):return body
+        q=tekst(ms[idx].get('content')).strip()
+        if not q or beslis(q,meta)[2]:return body
+        mode=opdracht(q,meta)
+        val=vervolg(q,ms,meta) or status(mode,meta) or (opmaak87(mode,q,tekst(msg.get('content')))if mode else None)
+        if not val:return body
+        nieuw={**msg,'content':val}
+        if out:
+            old=next((x for x in reversed(out)if x.get('type')=='message'),{'role':'assistant','type':'message'})
+            nieuw['output']=[x for x in out if x.get('type')!='message']+[{**old,'content':[{'type':'output_text','text':val}]}]
+        return {**body,'messages':[*ms[:-1],nieuw]}
 

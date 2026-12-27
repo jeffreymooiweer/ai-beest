@@ -1,0 +1,11 @@
+def denkoptie87(body,keuze,diep):
+    """Geef dezelfde getypeerde waarde door aan beide bekende Ollama-adapters."""
+    b={**body,'options':dict(body.get('options') or {})}
+    if keuze=='uit':
+        # Een model zonder ondersteuning krijgt de parameter helemaal niet.
+        b.pop('think',None)
+        b['options'].pop('think',None)
+    else:
+        waarde=(True if keuze=='bool' else keuze) if diep else False
+        b['think']=b['options']['think']=waarde
+    return b

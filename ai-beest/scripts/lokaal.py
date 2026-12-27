@@ -6,6 +6,10 @@ from beest import read,plan,phases,ROOT
 def geldig(p):
     p=read(p)
     return plan(p['profiel'],p['hardware'])
+def auto_alias(naam):
+    if not isinstance(naam,str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,80}',naam):
+        raise ValueError('Gebruik de lokale WebUI-model-ID met letters, cijfers, punt, streepje of onderstreping.')
+    return naam
 def poort(n):
     if not 1024<=n<=65535:raise ValueError('Kies een vrije gebruikerspoort.')
     return n

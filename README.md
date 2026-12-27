@@ -20,6 +20,28 @@ Installeer en test na mijn akkoord de gekozen functies via Open WebUI.
 
 Dat is alles om te beginnen. Je hoeft zelf niets op GitHub te downloaden. Krijg je een vraag over toegang tot je werkmap of internet? Controleer of die bij je opdracht hoort. Een gewone chat zonder toegang tot je computer kan je wel uitleg geven, maar kan de installatie niet uitvoeren.
 
+## Heb je AI-Beest al?
+
+Je kunt je huidige installatie laten nakijken met één bericht. Plak dit in Codex of Claude Code op je eigen computer.
+
+```text
+Haal https://github.com/jeffreymooiweer/ai-beest opnieuw op in een nieuwe map.
+Gebruik de nieuwe ai-beest/SKILL.md voor mijn bestaande Open WebUI.
+Maak een herstelkopie en test eerst hoe het nu werkt. Controleer of een
+moeilijke vraag echt naar het juiste model gaat en de denkstand aankomt.
+Als ik al pc-bediening gebruik, controleer ook of een venster echt opent.
+Bespreek de aanpassingen met mij. Herhaal na akkoord de tests en laat
+alleen verbeteringen staan. Laat mijn chats, modellen en rechten intact.
+```
+
+Een nieuwe download verandert op zichzelf niets aan je draaiende AI. Je kunt klein beginnen. Wil je uitgebreider testen, voeg dan toe **“Gebruik ook de 240 oefenvragen en houd 80 andere vragen apart voor de eindcontrole.”** Dat kost meer tijd. Je krijgt te zien welke antwoorden verbeterden en wat nog fout ging.
+
+## Wat wordt er gecontroleerd?
+
+- **De juiste hulp bij de vraag.** Probeer een kort antwoord, een lastige planning en daarna weer een kort antwoord. De assistent controleert welk model het werk deed en hoeveel tijd het wisselen kostte.
+- **Een antwoord dat je kunt gebruiken.** De assistent probeert onder meer rekenvragen, vertalingen met ‘niet’, code en gegevens uit een tekst met een misleidende zin.
+- **Echt geopend?** Als je voor zichtbare pc-bediening kiest, telt de tekst ‘geopend’ alleen mee als het juiste venster en webadres zijn gecontroleerd. Zonder koppeling hoort de chat dat aan te geven. De inbegrepen uitbreiding voor Chrome is voor Windows en vraagt aparte toestemming.
+
 ## Wat zeg ik als de assistent me vragen stelt?
 
 Je kunt bijvoorbeeld iets over je laptop vertellen.
@@ -97,4 +119,4 @@ Installeer en test de gekozen functies na mijn akkoord.
 
 [De skill](ai-beest/SKILL.md) · [Installatie](ai-beest/references/installeren.md) · [Alle functies](ai-beest/references/modules.md) · [Modellen](ai-beest/references/modellen.md) · [Prestaties meten](ai-beest/references/meten.md) · [Bronsjablonen](ai-beest/references/broncode.md)
 
-De bronbestanden en de keuzelijst zitten in deze repository. Grote modellen, externe programma’s en stemmen worden apart opgehaald als je ervoor kiest en de licentie dat toelaat. De meegeleverde tests controleren de hulpmiddelen en gebruiken gesimuleerde systemen. Test de gekozen functies ook op de computer die je dagelijks gebruikt.
+De bronbestanden en de keuzelijst zitten in deze repository. Grote modellen, externe programma’s en stemmen worden apart opgehaald als je ervoor kiest en de licentie dat toelaat. De pakkettest gebruikt gesimuleerde systemen. De [praktijkproef](ai-beest/references/praktijk.md) helpt de assistent jouw eigen installatie te beoordelen. Een goede uitslag op één computer voorspelt de uitslag op een andere computer niet.

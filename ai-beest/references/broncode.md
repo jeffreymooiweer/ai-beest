@@ -1,6 +1,6 @@
 # De uitgebreide referentie-installatie aanpassen
 
-De map `assets/bouwstenen` bevat 106 tekstsjablonen uit de eerdere installatie. Ze bevatten gespecialiseerde code en ontwerpkeuzes, geen voor iedereen geschikte serverconfiguratie. De extensie `.in` houdt de bestanden buiten de gewone plugin- en scriptpaden. Ze worden niet gestart bij installatie van de skill. Op Windows levert de volgende opdracht een werkkopie en een lijst met resterende lokale waarden. De doelmap `ontwerp` moet nieuw zijn. Het voorbeeld schrijft uitsluitend in die map.
+De map `assets/bouwstenen` bevat 108 tekstsjablonen uit de eerdere installatie. Ze bevatten gespecialiseerde code en ontwerpkeuzes die per computer moeten worden gecontroleerd. De extensie `.in` houdt de bestanden buiten de gewone plugin- en scriptpaden. Ze worden niet gestart bij installatie van de skill. Genereer de kopieën altijd met `bouw.py`. Dit voegt de gedeelde rekenhulp, gesprekscontrole, herkenning van websites en gemeten modelinstellingen in. De doelmap `ontwerp` moet nieuw zijn. Het voorbeeld schrijft uitsluitend in die map.
 
 ```text
 python -B "S/bouw.py" plan.json ontwerp --bron C:/AI-Beest
@@ -22,6 +22,19 @@ python -B "S/bouw.py" plan.json ontwerp --bron C:/AI-Beest
 | Windows/Werkplaats68 | CAD, Blender en Godot met scripts voor een origineel voorbeeldspel en maatcontrole |
 | Windows/Lab76 en Proeven84 | Montage, houding, analyse, experimenten met beeld, code, stem en muziek. Behoud alleen aantoonbaar nuttige routes |
 | Modellen | Historische downloadselecties als naslag voor bestandsnamen. Nooit integraal uitvoeren. Controleer bij de bron wat nog bestaat en download alleen de geselecteerde bestanden met een vaste revisie |
+
+## Zichtbare browser op Windows
+
+Deze uitbreiding hoort bij de uitgebreide set. De server mag op een andere computer staan. Gebruik alleen de door de eigenaar gekozen Windows-pc en een expliciet goedgekeurde Tether-koppeling met bevestiging per actie. Een profiel en de optie hieronder geven op zichzelf geen toestemming. Als de bevestiging in deze versie niet kan worden afgedwongen, laat deze bediening uit. Voor enkel informatie opzoeken is geen zichtbare browser nodig.
+
+```text
+python -B "S/bouw.py" plan.json proef-venster --bron C:/AI-Beest --venster --denk bool
+```
+
+1. Pas de voorbeeldlocatie en denkstand aan. Kies de module pc met bevestiging en controleer ook de netwerkkeuze. Zonder `--venster` weigeren beide uitgebreide sjablonen de nieuwe browserfunctie. De lichte filter blijft een aparte keuze. Leg het verschil uit tussen een webpagina lezen en een zichtbaar venster openen.
+2. Gebruik de twee bestanden uit `controle/Windows/Tools/Browser/Zichtbaar`. Kopieer ze na inspectie naar een nieuwe bouwmap onder de namen `Program.cs` en `BrowserVenster.csproj`. Controleer Windows x64, de .NET 8 SDK, het targetingpack en het vertrouwde Chrome-pad onder Program Files. Bouw lokaal met `dotnet publish BrowserVenster.csproj -c Release --self-contained false -o uit`. Controleer de Desktop Runtime. Plaats de gecontroleerde uitvoer uit `uit` in `App/Tools/Browser/Zichtbaar` onder de gekozen locatie op de pc. Laat onbevoegde processen die uitvoer niet overschrijven.
+3. Controleer de koppeling van de gegenereerde `WebUI/compact85.py.in` en `WebUI/werkplaats85.py.in` volgens de punten hieronder. De toegekende functie `specialist` leest alleen de oorspronkelijke gebruikersopdracht. Het doel is een losse openbare hostnaam of een nieuw tabblad. Geen URL met wachtwoord, query of een bestandspad. Controleer de toegestane sites en het lokale browserprofiel. DNS-controle alleen kan doorverwijzingen of inhoud van een website niet garanderen.
+4. Controleer op de doel-pc de echte adresbalk en de status voor inloggen, ontbrekende verbinding, weigering en herhaling. Het hulpprogramma leest geen mailbox en meldt een inlogpagina afzonderlijk. Een herhaling met ‘probeer nog eens’ mag alleen de eerder gemarkeerde pagina in dezelfde chat controleren. De terugzoekfunctie vereist dat de versie van WebUI de verwachte ouderketen beschikbaar stelt. Zie [praktijk.md](praktijk.md) voor de proef en terugval.
 
 ## Controle vóór koppeling
 

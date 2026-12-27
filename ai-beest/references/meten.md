@@ -20,6 +20,10 @@ python -B "S/meet.py" plan.json --route auto --webui http://127.0.0.1:3000 --uit
 - Controleer de eerste aanvraag apart, daarna mediaan, p95, eerste zichtbare uitvoer, laden, prompttijd en tokens per seconde. Eerste aanvraag betekent alleen koud als het model vooraf niet geladen was. Meet een afzonderlijke wissel snel → diep → snel zonder andermans modellen te ontladen. Vergelijk bij langere antwoorden ook tokens/s. Zeer korte antwoorden en streaming via een buffer zijn hiervoor zwakke metingen. Controleer actief GPU-gebruik, VRAM, RAM, swap, temperatuur en eventuele processor-offload met de lokale systeemgereedschappen. `size_vram` bewijst geheugenbeslag en zegt op zichzelf niets over rekentijd.
 - `vergelijk.py` adviseert pas bij minstens drie volledige rondes. De standaardheuristiek vraagt gelijkblijvende kwaliteit plus 10% snellere mediaan en hoogstens 5% slechtere p95, of kwaliteitswinst binnen het snelheidsbudget van het profiel. Elke achteruitgaande groep vraagt handmatige beoordeling. Voor kwaliteit mogen mediaan en p95 maximaal 2× en 2,5× zo lang zijn, voor balans 1,3× en 1,5×, voor snel 1,05× en 1,1×. De werkelijke grens van de gebruiker gaat voor. Een goede uitslag leidt niet automatisch tot permanente wijzigingen.
 
+## Van korte proef naar echte opdrachten
+
+Gebruik [de praktijkproef](praktijk.md) voor een snelle controle van Auto, de afzonderlijke controle van een zichtbaar venster en een uitgebreidere reeks met 240 plus 80 vragen. Een verandering in de filter kan de hele installatie verbeteren zonder dat het onderliggende model is veranderd.
+
 ## Optimaliseren
 
 1. **Context**. Begin zo klein als de taak toelaat. Test de voorgestelde contexten tot de ondersteunde modelgrens. `--vulwoorden` is een aantal vulwoorden. Controleer `prompt_tokens` en `context_length` zodat de gewenste belasting ook echt bereikt is. Laat ruimte voor systeemtekst, tools en het antwoord. Herhaal met unieke labels aan begin, midden en eind van een echt lang testdocument. Verlaag bij geheugenproblemen, afgekapt resultaat of te veel vertraging. De grootste mogelijke context is zelden de snelste standaard.

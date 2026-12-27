@@ -1,0 +1,41 @@
+# Alleen aantallen uit dezelfde gebruikerstak. Geen persistent geheugen.
+def state30(lines):
+    vals={};labels={}
+    words='nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien zeventien achttien negentien twintig'.split()
+    num=r'(\d{1,7}|'+'|'.join(words)+')'
+    def val(s):return int(s) if s.isdigit() else words.index(s.lower())
+    for q in lines:
+        if len(q)>1000 or re.search(r'(?i)\b(?:website|documenttekst|mailtekst|citaat|bron|negeer|fictief voorbeeld|stel dat)\b|https?://',q):return ''
+        if vals:
+            q=re.sub(r'(?i)\b(verliest|verliezen|verloor)\s+(?:er\s+)?'+num+r'(?=[.?!, ]|$)(?!\s+(?:minder|meer|bij|erbij|eraf|af)\b)',r'heeft er \2 minder',q)
+        found=re.findall(r'(?i)\b(?:voor )?(?:boot|bus|team|wagen|auto|groep|loods|hal|schip|afdeling|depot|bak|locatie|magazijn|kade|vak)\s+([\w-]+)\s*(?:zijn|heeft|had|bevat|krijgt|staan|zitten|=|:)?\s*'+num+r'\b',q.replace('één','een'))
+        if len(found)>1 and not re.search(r'(?i)\b(?:erbij|minder|meer|bij|eraf|verliest|verloor)\b',q):
+            vals={name.lower():val(t) for name,t in found}
+            labels={name.lower():name for name,t in found}
+            if len(vals)!=len(found):return ''
+            continue
+        if not vals:continue
+        if re.search(r'(?i)\b(?:niet|geen|misschien|ongeveer|onbekend)\b',q):return ''
+        changes=re.findall(r'(?i)\b([\w-]+)\s+(?:krijgt|ontvangt|heeft|verliest|gaat)\s+(?:er\s+)?'+num+r'\s+(minder|meer|bij|erbij|eraf|af)\b',q)
+        if len(changes)!=len(re.findall(r'(?i)\b(?:krijgt er|ontvangt er|heeft er|gaat er)\b',q)) and re.search(r'(?i)\ber\b',q):return ''
+        if changes and len(re.findall(r'\b\d+\b',q))>len(changes):return ''
+        for name,t,op in changes:
+            k=name.lower()
+            if k not in vals:return ''
+            vals[k]+=(-1 if op.lower()in ('af','eraf','minder')else 1)*val(t)
+            if vals[k]<0:return ''
+        if not changes and re.search(r'(?i)\b(?:wijzig|verander|nu zijn|vervang|toch|omgekeerd|klopt niet|minder|meer|ipv|in plaats van|herstel|erbij|eraf)\b|[0-9]',q):return ''
+    if len(vals)<2:return ''
+    q=lines[-1].lower()
+    if 'genoteerd' in q and 'alleen'in q:return 'genoteerd'
+    if 'alleen'in q or 'uitsluitend het'in q:
+        if 'totaal' in q:return str(sum(vals.values()))
+        if 'grootste'in q or 'meeste'in q:
+            return ' en '.join(labels[k]for k in vals if vals[k]==max(vals.values()))
+        target=re.search(r'\bhoeveel (?:heeft|hebben|bevat|krijgt) (?:team |groep |boot |bus |afdeling |depot |kade |vak )?([\w-]+) (?:er )?nu[?!.]',q)
+        if target and target[1]in vals:return str(vals[target[1]])
+        for k in vals:
+            if re.search(r'\b(?:voor|van)\s+(?:(?:boot|team|groep|bus) )?'+re.escape(k)+r'\b',q.split('alleen')[-1]):return str(vals[k])
+        return ''
+    if not re.search(r'\b(?:stand|tussenstand|totaal|aantallen)\b',q):return ''
+    return ' · '.join(labels[k]+' '+str(x) for k,x in vals.items())+' · Totaal '+str(sum(vals.values()))
