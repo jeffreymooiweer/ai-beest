@@ -42,8 +42,11 @@ def modellen(p,f,d,dubbel,planners,ctx):
     return gekozen
 
 def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,venster=False,alias='ai-beest-auto',begrip=None,
-           *,regie=None,stappen=(),dubbel=None,planners=(),embedding=None,herwegen=None,hergebruik=False,browser=None):
+           *,regie=None,stappen=(),dubbel=None,planners=(),embedding=None,herwegen=None,hergebruik=False,browser=None,
+           werkplaats_id=None):
     modelnamen(p)
+    if werkplaats_id is not None and (not regie or not re.fullmatch('[a-z][a-z0-9_]{0,62}',werkplaats_id)):
+        raise ValueError('Gebruik --werkplaats-id met --regie en de gecontroleerde ID van de WebUI-tool.')
     if p['blokkades']:raise ValueError('Los de blokkades in het plan op.')
     if denken not in ('bool','low','medium','high','uit'):raise ValueError('Onbekende denkstand.')
     if venster and ('pc' not in p['modules'] or p['profiel']['bediening']!='bevestigen'):
@@ -89,7 +92,8 @@ def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,ve
     return dict(alias=alias,snel=f,diep=d,denk=denken,doel=p['profiel']['doel'],context=ctx,routes=gereed,visie=list(vision),
                 venster=bool(venster),begrip=lokaal_model(begrip) if begrip is not None else '',
                 regie=lokaal_model(regie) if regie is not None else '',pc='pc' in p['modules'],pc_stappen=sorted(gekozen),
-                browser=browser or 'chrome',dubbel=dubbel,planners=extra,embedding=embedding,herwegen=herwegen,hergebruik=bool(hergebruik))
+                werkplaats_id=werkplaats_id or 'qwen_werkplaats',browser=browser or 'chrome',dubbel=dubbel,planners=extra,
+                embedding=embedding,herwegen=herwegen,hergebruik=bool(hergebruik))
 
 def onderdelen(s,cfg):
     """Lever één zelfstandig bestand aan WebUI. Geen imports uit de privéwerkmap."""
@@ -192,6 +196,7 @@ def main():
     a.add_argument('--alias',type=auto_alias,default='ai-beest-auto',help='Eigen model-ID voor de lichte filter in WebUI.')
     a.add_argument('--venster',action='store_true',help='Bereid zichtbare Windows-browserbediening voor. Activeert niets.')
     a.add_argument('--regie',metavar='LOKALE_OLLAMA_BASIS',help='Taakkeuze en planningscontrole in het uitgebreide filter.')
+    a.add_argument('--werkplaats-id',metavar='ID',help='ID van de getoetste WebUI-tool met specialist. Standaard qwen_werkplaats.')
     a.add_argument('--webdata',type=webdata,help='Absolute datamap op de WebUI-host, standaard /app/backend/data.')
     a.add_argument('--hulpmiddel',action='append',default=[],choices=['taakdossier','formuliercontrole','werkprocedure','ontwikkelcontrole','projectcontrole','controledata','proefcode','beeldmeting','dossierplus','spraakcheck','keten','webbron'])
     a.add_argument('--beeldwacht',action='store_true',help='Alleen bij een werkende lokale qwen-capaciteit dienst.')
@@ -206,7 +211,8 @@ def main():
     a.add_argument('--bron',metavar='C:/AI-Beest',help='Maak tevens een ongeactiveerde werkkopie voor Windows met doelpaden.')
     x=a.parse_args();p=geldig(x.plan)
     cfg=config(p,x.ctx_snel,x.ctx_diep,x.denk,x.route,x.visie,x.solo,x.venster,x.alias,x.begrip,regie=x.regie,stappen=x.pc_stap,
-               dubbel=x.dubbel,planners=x.planner,embedding=x.embedding,herwegen=x.herwegen,hergebruik=x.hergebruik,browser=x.browser)
+               dubbel=x.dubbel,planners=x.planner,embedding=x.embedding,herwegen=x.herwegen,hergebruik=x.hergebruik,browser=x.browser,
+               werkplaats_id=x.werkplaats_id)
     if (x.webdata or x.hulpmiddel or x.beeldwacht) and not x.regie:a.error('Kies ook --regie.')
     if x.hulpmiddel and (not x.bron or not cfg['pc']):a.error('Kies eerst de pc en --bron.')
     if x.webdata:cfg['webdata']=x.webdata

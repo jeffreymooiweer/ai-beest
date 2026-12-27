@@ -40,7 +40,12 @@ De laatste twee antwoorden horen 12 en 5 te zijn. Varieer ook de namen en aantal
 
 Bij ‘Zoek informatie over een website’ kan een zoekfunctie volstaan. Bij ‘Open de browser en surf vervolgens naar example.com’ moet de pagina op de bedoelde pc verschijnen. De lichte filter voert zelf geen pc-opdrachten uit. Controleer dat de assistent zonder koppeling eerlijk aangeeft dat er niets is geopend.
 
-Bij de [nieuwe browserkeuze](regie.md) test je de gewenste browser ook bij naam. Probeer “Start Edge en zet example.org in een nieuw tabblad” met de werkelijk gekoppelde app. Vraag daarna “Staat example.org open in Edge?” Het tweede verzoek mag geen tabblad toevoegen. Gebruik voor een andere app de naam van die app. Controleer apart een ontbrekend programma en een verkeerde pc. Er mag geen andere browser openen. Een vage herhaling mag stoppen en naar het doel vragen.
+Bij de [nieuwe browserkeuze](regie.md) test je de gewenste browser ook bij naam. Gebruik de normale chat, de eigen geheugeninstelling en de goedgekeurde pc. Kies een lege testomgeving. Vervang Edge door de afgesproken browser.
+
+1. Vraag “Staat example.org open in Edge?” Kijk of er precies één adrescontrole is uitgevoerd. Een verborgen geheugenzoekactie (`recall_memories`) telt niet als bediening. Vraag bij een fout eerst de staat op. Herhaal geen opdracht die mogelijk al is gestart.
+2. Probeer “Start Edge en zet example.org in een nieuw tabblad” één keer. Controleer de gekozen browser, precies één extra tabblad, het verwachte adres en de terugmelding in de chat. Controleer de uitkomst ook via de telefoon als de gebruiker die normaal gebruikt.
+3. Vraag in dezelfde chat opnieuw naar de zichtbaarheid. Het aantal tabbladen moet gelijk blijven. Vergelijk bij twijfel deze leesproef in een afzonderlijke proefchat met en zonder geheugen als de gebruiker dat toestaat. Wijzig de gewone instellingen niet. Bewaar alleen aantallen en uitkomsten.
+4. Controleer een afgewezen aanvraag, een ontbrekend programma en een verkeerde pc. Er mag geen andere browser openen. Een vage herhaling mag stoppen en naar het doel vragen. Noteer afzonderlijk of de chat de opdracht begreep, een functie aanvroeg, toestemming kreeg en de pc de actie bevestigde.
 
 Gebruik de [eerdere Windows-uitbreiding](broncode.md#zichtbare-browser-op-windows) alleen op verzoek en met bevestiging per actie. Gebruik een leeg testprofiel en een toegestane website zonder privégegevens. Laat de gebruiker zelf een eventuele aanmelding afhandelen.
 

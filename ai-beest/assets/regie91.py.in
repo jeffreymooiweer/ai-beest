@@ -243,6 +243,9 @@ def bewijs91(body,u):
  if row and FASE91>=98 and row['soort']=='vragen'and json.loads(row['plan']).get('beperkt'):
   return finish25(body,'Welke website, app of taak bedoel je precies? Geef de naam of het openbare webadres. Er is niets uitgevoerd.')
  if row and FASE91>=93 and json.loads(row['plan']).get('route'):
+  if not row['bewijs'] and json.loads(row['plan']).get('route')=='browser108':
+   if row['staat']=='gekozen':return finish25(body,'De browseropdracht is herkend, maar de pc-bediening is niet gestart. Er is niets geopend.')
+   return finish25(body,'De browseropdracht is gestart. Ik heb nog geen bevestiging van je pc. Controleer het scherm voordat je het opnieuw probeert.')
   return finish25(body,row['bewijs'] or 'Ik kon deze stap niet bevestigen. Er is geen tweede actie aangevraagd.')
  if row and FASE91>=98 and row['soort'] in ('doen','tonen','vervolg'):
   p=json.loads(row['plan'])
@@ -327,6 +330,56 @@ async def aanvullen92(b,q,u,m):
  if p['soort']in ('stop','praten','vragen'):return b
  if not p['stappen']:return await topical18(b,q,u)
  return note17(b,await les92(p['stappen'],u,m,q))
+
+# Alleen de bestaande, gesloten browserroute. Dit stuurt een gewone WebUI-aanvraag
+# door de gereedschapslus. Goedkeuring, Tether en de eenmalige claim blijven daar.
+def tabfunctie110(m):
+ tools=m.get('tools') or {}
+ fn=tools.get('specialist') or {}
+ spec=fn.get('spec') or {}
+ return (set(tools)=={'specialist'} and spec.get('name')=='specialist'
+         and fn.get('tool_id')==CONFIG87.get('werkplaats_id','qwen_werkplaats') and callable(fn.get('callable'))
+         and not (spec.get('parameters')or{}).get('required'))
+def tabklaar110(body,m,u):
+ if not m or not toegestaan91(m.get('plan91')or{}) or (m.get('plan91')or{}).get('route')!='browser108':return
+ if not body.get('stream') or body.get('tool_choice') not in (None,'auto','required') or m.get('assistant_message_id') or m.get('tool_approval_resume'):return
+ if m.get('toets103')!='online' or not tabfunctie110(m) or not lokaal87(m):return
+ tools=body.get('tools') or []
+ if len(tools)!=1 or tools[0].get('function',{}).get('name')!='specialist':return
+ b=basis91(m,u)
+ if not b or taalgrens98(b[-1]):return
+ z=taak108(b[-1])
+ if not z or z.get('actie')not in ('tab','open','check') or z!=m['plan91'].get('keus108'):return
+ m['_tab110']=b[4]
+def tabstroom110(event,m,u,body):
+ if not m or not m.get('_tab110') or not isinstance(event,dict):return event
+ choices=event.get('choices') or []
+ if 'error'in event or event.get('type')in ('error','response.failed','response.incomplete') or len(choices)>1:
+  m.pop('_tab110',None)
+  return event
+ if not choices:return event
+ c=choices[0];delta=c.get('delta')or{}
+ # Een begonnen oproep, ook in losse fragmenten, wordt nooit aangevuld of herhaald.
+ if delta.get('tool_calls') or delta.get('function_call') or delta.get('refusal') or c.get('error'):
+  m.pop('_tab110',None)
+  return event
+ if not c.get('finish_reason'):
+  if delta.get('content') or delta.get('reasoning_content') or delta.get('reasoning'):
+   return {**event,'choices':[{**c,'delta':{}}]}
+  return event
+ sleutel=m.pop('_tab110',None)
+ if c['finish_reason']!='stop' or not body or body.get('tool_choice') not in (None,'auto','required'):return event
+ try:
+  b=basis91(m,u)
+  if not b or b[4]!=sleutel or not lokaal87(m) or not tabfunctie110(m) or m.get('assistant_message_id') or m.get('tool_approval_resume'):return event
+  rij=rij91(b)
+  if not rij or rij['staat']!='gekozen' or rij['bewijs'] or rij['stap'] or rij['fase']!=FASE91:return event
+  p=json.loads(rij['plan'])
+  if not toegestaan91(p) or p.get('route')!='browser108' or not p.get('keus108') or p['keus108']!=taak108(b[-1]) or taalgrens98(b[-1]):return event
+  aanvraag=dict(index=0,id='call_tab_'+sleutel[:24],type='function',function=dict(name='specialist',arguments='{}'))
+  return {**event,'choices':[{**c,'delta':{'tool_calls':[aanvraag]},'finish_reason':'tool_calls'}]}
+ except Exception:
+  return event
 
 async def stuur93(body,m,b,p,ev,u):
  ready=bool(not ev and (m.get('tools',{}).get('specialist')or{}).get('spec'))
@@ -809,6 +862,7 @@ async def vooruit102(q,p,b,m,u):
 async def vooraf103(m,u,functie):
  if not lokaal87(m):return 'pc'
  gereed=(m.get('tools')or{}).get(functie)or{}
+ if functie=='specialist' and gereed.get('tool_id')!=CONFIG87.get('werkplaats_id','qwen_werkplaats'):return 'functie'
  if (gereed.get('spec')or{}).get('name')!=functie or not callable(gereed.get('callable')):return 'functie'
  try:
   from open_webui.utils.tether import get_tether_machine_connection

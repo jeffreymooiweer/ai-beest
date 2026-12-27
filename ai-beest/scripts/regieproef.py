@@ -51,16 +51,84 @@ class Regie(unittest.TestCase):
             v['STORE']=v['BASE']=self.pad
         self.obj=self.t['Tools']()
         self.filter=self.f['Filter']()
-    def beurt(self,q,i='een',pc='tether:demo'):
+    def beurt(self,q,i='een',pc='tether:demo',*,stream=False,tool='qwen_werkplaats'):
         m=dict(model_id='qwen-auto',machine_id=pc,chat_id='draad',message_id=i,
                user_message=dict(role='user',content=q),
-               tools={'specialist':dict(spec=dict(name='specialist',parameters={}),callable=lambda:None)},
+               tools={'specialist':dict(tool_id=tool,spec=dict(name='specialist',parameters={}),callable=lambda:None)},
                deferred_tools={'spook'})
         body=dict(messages=[m['user_message'].copy()],model=self.f['MD'][0],
                   tools=[dict(type='function',function=dict(name='spook'))])
         with redirect_stdout(io.StringIO()):
+            if stream:
+                body.update(stream=True,features=dict(memory=True))
+                m.update(features=body['features'],params=dict(tool_approval_mode='ask'))
+                body=asyncio.run(self.filter.inlet(body,m,self.u))
             antwoord=asyncio.run(self.filter.request(body,m,self.u,None))
         return m,antwoord
+    def test_geheugen_en_alleen_tekst(self):
+        m,a=self.beurt('Start Edge en zet example.org in een nieuw tabblad.',stream=True)
+        # WebUI kan een verborgen geheugenresultaat toevoegen nadat request klaar is.
+        a['messages'].append(dict(role='tool',name='recall_memories',content='Lege test.'))
+        def stuur(delta,einde=None):
+            event=dict(choices=[dict(delta=delta,finish_reason=einde)])
+            return asyncio.run(self.filter.stream(event,m,self.u,a))['choices'][0]
+        self.assertEqual(stuur(dict(content='Opdracht herkend.'))['delta'],{})
+        verzoek=stuur({},'stop')
+        self.assertEqual(verzoek['finish_reason'],'tool_calls')
+        calls=verzoek['delta']['tool_calls']
+        self.assertEqual(len(calls),1)
+        self.assertEqual(calls[0]['function'],dict(name='specialist',arguments='{}'))
+        self.assertEqual(m['params'],dict(tool_approval_mode='ask'))
+        self.assertEqual(stuur({},'stop')['delta'],{})
+        self.assertFalse(self.aanroepen)
+        # Alleen de echte gereedschapslus mag na goedkeuring de tool uitvoeren.
+        self.antw='TABOK_1_2'
+        asyncio.run(self.obj.specialist(self.u,m,None))
+        self.assertEqual(len(self.aanroepen),1)
+        self.assertIn(' tab edge example.org ',self.aanroepen[0][2]['command'])
+        chat=dict(id='een',chat_id='draad',messages=[m['user_message'],dict(id='een',role='assistant',content='Aangevraagd')])
+        tekst=asyncio.run(self.filter.outlet(chat,self.u))['messages'][-1]['content']
+        self.assertIn('example.org',tekst)
+        self.assertIn('nieuw tabblad',tekst)
+    def test_geen_herhaling_na_begin_of_fout(self):
+        klaar=dict(choices=[dict(finish_reason='stop',delta={})])
+        for i,e in enumerate([dict(error='fout'),dict(choices=[dict(delta=dict(tool_calls=[dict(index=0)]))]),
+                              dict(choices=[dict(delta=dict(refusal='nee'))]),dict(choices=[{},{}]),
+                              *(dict(choices=[dict(finish_reason=r,delta={})]) for r in ('length','content_filter','failed','incomplete'))]):
+            m,a=self.beurt('Open Opera met example.org.',str(i),stream=True)
+            self.assertIn('_tab110',m)
+            self.assertEqual(asyncio.run(self.filter.stream(e,m,self.u,a)),e)
+            self.assertEqual(asyncio.run(self.filter.stream(klaar,m,self.u,a)),klaar)
+        self.assertFalse(self.aanroepen)
+    def test_grenzen_bij_einde_stream(self):
+        klaar=dict(choices=[dict(finish_reason='stop',delta={})])
+        q='Staat example.org open in Opera?'
+        for i,wijzig in enumerate([dict(tools={}),dict(task='test'),dict(automation_id='test'),dict(message_id='verschil'),
+                                   dict(machine_id='tether:fout'),dict(user_message=dict(role='user',content='Start Edge')),
+                                   dict(tool_approval_resume='tools'),dict(assistant_message_id='bestaand')]):
+            m,a=self.beurt(q,str(i),stream=True)
+            self.assertEqual(asyncio.run(self.filter.stream(klaar,{**m,**wijzig},self.u,a)),klaar)
+            self.assertEqual(asyncio.run(self.filter.stream(klaar,{**m},{'id':'ander'},a)),klaar)
+            self.assertEqual(asyncio.run(self.filter.stream(klaar,m,self.u,{**a,'tool_choice':'none'})),klaar)
+        m,a=self.beurt(q,'stop',stream=True)
+        (self.pad/'STOP').touch()
+        self.assertEqual(asyncio.run(self.filter.stream(klaar,m,self.u,a)),klaar)
+        self.assertFalse(self.aanroepen)
+    def test_tool_id_en_uitgeschakelde_stream(self):
+        q='Open Opera met example.org.'
+        m,a=self.beurt(q,'andere-tool',stream=True,tool='ander')
+        self.assertFalse(self.f['set99'](a))
+        self.assertNotIn('_tab110',m)
+        m,a=self.beurt(q,'geen-stream')
+        self.assertNotIn('_tab110',m)
+        cfg=bouw.config(self.profiel,regie=HOST,venster=True,werkplaats_id='eigen_tool')
+        self.assertEqual(cfg['werkplaats_id'],'eigen_tool')
+        with self.assertRaises(ValueError):
+            bouw.config(self.profiel,regie=HOST,venster=True,werkplaats_id='niet geldig')
+        self.f['CONFIG87']['werkplaats_id']='eigen_tool'
+        m,a=self.beurt(q,'eigen',stream=True,tool='eigen_tool')
+        self.assertIn('_tab110',m)
+        self.assertFalse(self.aanroepen)
     def test_taal(self):
         self.assertEqual(pc.browsers(self.f,self.t),(276,147))
         self.assertEqual(pc.sommen(self.f['exact87']),(480,19))

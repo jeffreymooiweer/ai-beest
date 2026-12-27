@@ -1,7 +1,7 @@
 """
 title: Qwen compacte gereedschapsuitvoer
 description: Houd de originele chat intact. Verwijder terminalopmaak en voortgang uit toolberichten voor het model en beperk lange resultaten met behoud van het slot.
-version: 4.37.0
+version: 4.37.1
 """
 import json
 import re
@@ -90,7 +90,9 @@ class Filter:
         except Exception as e:print('Werkplekgids',type(e).__name__,flush=True)
         try:measure(cleanbody,__metadata__ or {},__user__)
         except Exception as e:print('Werkmeting',type(e).__name__,flush=True)
+        if __metadata__ is not None:__metadata__.pop('_tab110',None)
         answer=await cyclus99(cleanbody,__metadata__ or {},__user__,__request__) if REGIE91 else await huidig90(cleanbody,__metadata__ or {},__user__)
+        if REGIE91:tabklaar110(answer,__metadata__,__user__)
         try:
             meta=__metadata__ or {}
             key=meta.get('chat_id')
@@ -101,6 +103,10 @@ class Filter:
                     c.execute('INSERT OR REPLACE INTO sessies VALUES(?,?,?,?,?,?,?)',(owner(__user__),key,answer['model'],answer.get('options',{}).get('num_ctx'),errors([m for m in answer.get('messages',[]) if m.get('role')=='tool']),int(time.time()),int(bool(meta.get('machine_id')))))
         except Exception as e:print('Werkstatus',type(e).__name__,flush=True)
         return answer
+
+    async def stream(self,event:dict,__metadata__:dict=None,__user__:dict=None,__body__:dict=None)->dict:
+        if not REGIE91:return event
+        return tabstroom110(event,__metadata__,__user__,__body__)
 
     async def outlet(self,body:dict,__user__:dict=None)->dict:
         try:

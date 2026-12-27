@@ -34,6 +34,14 @@ De tweede opdracht is een voorbeeld voor iemand die Opera heeft gekozen. Kies `e
 - Alleen voor de pc koppel je ook `controle/WebUI/werkplaats85.py.in` uit dezelfde bouw. Met `--regie` is standaard alleen de methode `specialist` opgenomen. Gebruik `--hulpmiddel NAAM` per extra, beoordeelde WebUI-methode. Eerdere creatieve specialisten vereisen ook `--route NR=specialist` voor de gekozen, werkende fase. Bevestig dat de eindgebruiker uitsluitend de passende tools en rechten heeft. Geef de modelchat geen algemene shell voor deze koppeling.
 - De beeldwachtrij met `--beeldwacht` hoort uitsluitend bij een reeds geteste lokale capaciteitsdienst. Test anders AI-werk en renderwerk na elkaar. Laat serverstatus, beeld, stem en andere niet gekozen koppelingen weg.
 
+### Waarom blijft een herkende browseropdracht soms liggen?
+
+Open WebUI kan vlak voor het antwoord een verborgen geheugenresultaat toevoegen. Sommige modellen reageren dan met een zin en slaan de browserfunctie over. De uitgebreide filter controleert bij een afgeronde tekstreactie of de opdracht voor de gekozen browser nog op uitvoering wacht. Alleen in dat geval kan hij één gewone aanvraag voor `specialist` zonder argumenten doorgeven. Open WebUI blijft verantwoordelijk voor toestemming. Het Windows-hulpmiddel controleert het resultaat.
+
+1. Verifieer bij installatie en updates de ID van de WebUI-tool uit `werkplaats85.py.in`. De standaard is `qwen_werkplaats`. Gebruik bij een eigen ID bijvoorbeeld `--werkplaats-id mijn_werkplaats` samen met `--regie`. Controleer dat de toegekende functie daadwerkelijk uit die tool komt. Gebruik nooit een gelijknamige functie uit een andere uitbreiding.
+2. Controleer of de client streaming gebruikt en de geïnstalleerde WebUI-versie de filter `stream` met `__body__`, `__metadata__` en `__user__` aanroept. Deze aanvulling werkt met een enkele keuze en een normaal einde (`finish_reason=stop`). Hij slaat een al begonnen functie, fout, onderbreking en hervatte goedkeuring over. Zonder passende interface blijft de gewone gereedschapskeuze nodig.
+3. Beperk dit tot openen en adrescontrole bij de gekozen Windows-koppeling met `--venster`. Test met de normale geheugeninstelling, met een afgewezen verzoek en met de noodstop. Een weigering mag nooit via een tweede aanvraag alsnog tot bediening leiden. Deze aanvulling geldt niet voor typen, verzenden, installeren of downloaden.
+
 ## Welke modellen beslissen mee?
 
 De eerste selectie (91–92) maakt onderscheid tussen uitleg, plannen, doen, stoppen en een vervolg. Alleen de werkwijze van deze stap en zo nodig de volgende gaat mee. Fasen 99–101 verwijderen onbereikbare functies uit de lijst. Een concrete meting krijgt waar mogelijk één functie. Fase 106 onderscheidt de pc, een eventuele NAS en notities. Een ontbrekende meting blijft onbekend.

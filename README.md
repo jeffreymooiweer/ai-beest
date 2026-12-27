@@ -58,6 +58,8 @@ Deze optie staat bij een nieuwe installatie uit. Vraag erom als je op Windows Ch
 - **Een antwoord dat je kunt gebruiken.** De assistent probeert onder meer rekenvragen, vertalingen met ‘niet’, code en gegevens uit een tekst met een misleidende zin.
 - **Echt geopend?** Als je voor zichtbare pc-bediening kiest, telt de tekst ‘geopend’ alleen mee als het juiste venster en webadres zijn gecontroleerd. Zonder koppeling hoort de chat dat aan te geven. Je kiest zelf of de assistent de pc mag bedienen. Voor handelingen zoals software installeren is apart akkoord nodig. Bij “Open Wikipedia in een nieuw tabblad” controleert ze zowel de adresbalk als het aantal tabbladen. Bij een onduidelijke bestemming hoort de assistent om uitleg te vragen.
 
+**De chat herkent mijn opdracht, maar mijn browser doet niets.** Vraag de assistent om de [browserproef](ai-beest/references/praktijk.md) te doen met je gewone chatinstellingen. Je kunt je chatgeheugen aan laten staan. De bijgewerkte uitbreiding kan een duidelijke browseropdracht alsnog aan Open WebUI doorgeven als het model alleen tekst geeft. Een al gestarte actie wordt daarbij niet herhaald. Werkt de chat op je telefoon, controleer dan ook het scherm van de gekoppelde pc.
+
 ## Wat zeg ik als de assistent me vragen stelt?
 
 Je kunt bijvoorbeeld iets over je laptop vertellen.

@@ -43,7 +43,7 @@ Gebruik [de modelproef](references/modelproef.md) voor een modelvergelijking of 
 
 ## Betrouwbaarheid bij installatie en onderhoud
 
-Wil iemand zichtbare bediening in eigen woorden op Windows? Bied na toestemming de [browserkeuze](references/regie.md) met het gekozen snelle model aan. Scheid bedoeling, doel, tabbladkeuze, uitvoering en bewijs. Test onbekende formuleringen, uitlegvragen en intrekkingen vóór activering. Onderzoek bij fouten welke stap misging. Los het daar op en test opnieuw met andere woorden.
+Wil iemand zichtbare bediening in eigen woorden op Windows? Bied na toestemming de [browserkeuze](references/regie.md) met het gekozen snelle model aan. Scheid bedoeling, doel, tabbladkeuze, uitvoering en bewijs. Test onbekende formuleringen, uitlegvragen en intrekkingen vóór activering. Probeer het ook met de normale geheugeninstelling en de gewone client van de gebruiker. Controleer apart of de functie is aangeroepen en of het bedoelde tabblad zichtbaar is. Onderzoek bij fouten welke stap misging. Los het daar op en test opnieuw met andere woorden.
 
 Volg [de praktijkproef](references/praktijk.md) bij het bouwen of bijwerken van Auto, klachten over onjuiste antwoorden en pc-bediening. Gebruik bij een update de nieuw opgehaalde skill en een aparte kandidaat. Bewaar bestaande aanpassingen en maak een herstelkopie. Test eerst de bestaande situatie. Installeer bij een verzoek om beoordeling of alleen tests niets.
 
