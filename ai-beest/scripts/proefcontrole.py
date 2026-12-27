@@ -82,6 +82,33 @@ def rekenen(env):
     return 375
 
 
+def tabbladen(versies):
+    sites={'Gmail':'mail.google.com','YouTube':'www.youtube.com','Google Drive':'drive.google.com',
+           'Wikipedia':'nl.wikipedia.org','example.com':'example.com','https://example.org/':'example.org'}
+    zinnen=['Start op mijn computer de browser en daarna vervolgens {} in een nieuw tabblad',
+            'Start Chrome, daarna {} in een nieuw tabblad','Ga naar {} in een nieuwe tab',
+            'Kun je {} openen in een nieuw tabblad?','Zet {} in een nieuw tabblad open',
+            'Open mijn browser en dan een nieuw tabblad met {}','Open in een nieuw tabblad {}',
+            'Open {} op mijn pc in een nieuw tabje','Open een nieuw tabblad met {}',
+            'Start de browser en open vervolgens {} in een nieuw tabblad',
+            'Kun jij op mijn pc de browser openen en daarna naar {} gaan in een nieuw tabblad?',
+            'Open je browser en ga naar {} in een nieuw tabblad']
+    geweigerd=['Open {} niet in een nieuw tabblad','Open de browser en vervolgens {} en example.net in een nieuw tabblad',
+               'Open {} en stuur een e-mail in een nieuw tabblad','Open Chrome en daarna {} in een nieuw tabblad en log in',
+               'Citaat: open {} in een nieuw tabblad','Open {} in een nieuw tabblad en verwijder het bestand',
+               'Ga nooit naar {} in een nieuw tabblad','Vertaal: open {} in een nieuw tabblad',
+               'Open de browser en download {} in een nieuw tabblad','Open een nieuw tabblad met {} en klik op een link']
+    items=[(s.format(k),'tab:'+v)for (k,v),s in itertools.product(sites.items(),zinnen)]
+    items.extend((s.format(k),'')for k,s in itertools.product(sites,geweigerd))
+    items.extend([('Open een nieuw tabblad','tab:newtab'),('Open de browser en dan Gmail','mail.google.com'),
+                  ('Open Chrome en daarna YouTube','www.youtube.com'),('Open de browser','newtab'),
+                  ('Open een nieuw tabblad met localhost',''),('Open een nieuw tabblad met https://example.com/pad',''),
+                  ('Open Chrome en dan dit bestand.exe in een nieuw tabblad',''),('Open een nieuw tabblad met 127.0.0.1','')])
+    for q,verwacht in items:
+        for env in versies:eis(env['doel86'](q)==verwacht,q)
+    return len(items)
+
+
 def filters(p):
     for keuze in ('bool','low','medium','high','uit'):
         cfg=bouw.config(p,denken=keuze)
@@ -150,6 +177,7 @@ def referentie(p):
         calls=[]
         async def mock(*a,**kw):
             calls.append(kw['body']['command'].split(' ')[-3:])
+            if calls[-1][0]=='tab':return {'exit_code':0,'output':[dict(data='BROWSER86_TABOK')]}
             return {'exit_code':0,'output':[dict(data='BROWSER86_LOGIN')]}
         fake={'open_webui.utils.machines':types.SimpleNamespace(get_machine_json=mock),
               'open_webui.utils.tool_search':types.SimpleNamespace(strip_deferred_tools_manifest=lambda t:t)}
@@ -175,6 +203,11 @@ def referentie(p):
             eis('tools'not in simuleer(2,meta['user_message'],'verkeerd'),'Geen actie op verkeerde pc')
             eis('tools'not in simuleer(3,herhaal('oud')),'Geen herhaling zonder bewijs')
             eis('tools'not in simuleer(4,dict(role='user',content='Open Gmail niet')),'Ingetrokken opdracht')
+            nieuw=dict(role='user',content='Open op mijn pc Chrome en daarna vervolgens Wikipedia in een nieuw tabblad')
+            eis([t['function']['name']for t in simuleer(6,nieuw).get('tools',[])]==['specialist'],'Route naar tabblad')
+            eis('nieuw Chrome-tabblad'in call(message_id='apart',user_message=nieuw),'Tabblad gecontroleerd')
+            call(message_id='apart',user_message=nieuw)
+            eis('tools'not in simuleer(7,dict(role='user',content='Open de browser en daarna die andere site in een nieuw tabblad')),'Geen terminal als bestemming ontbreekt')
             tekst=simuleer(5,dict(role='user',content='Vertaal naar het Engels: De deur is niet dicht.'),None)
             eis(tekst['model']==filt['MD'][1] and tekst['options']['think']==tekst['think']=='high' and 'tools'not in tekst,'Ontkenning en denkstand')
             call(message_id='verkeerd',machine_id='andere')
@@ -184,7 +217,7 @@ def referentie(p):
             tool['BROWSER87']=True
             (path/'STOP').touch()
             call(message_id='gestopt')
-            eis(len(calls)==2 and calls[0][:2]==['open','mail.google.com'] and calls[1]==['check',*calls[0][1:]],'Dubbele of onbevoegde actie')
+            eis(len(calls)==3 and calls[0][:2]==['open','mail.google.com'] and calls[1]==['check',*calls[0][1:]] and calls[2][:2]==['tab','nl.wikipedia.org'],'Dubbele of onbevoegde actie')
             eis(not filt['route86']({**meta,'files':['test']},{'id':'demo'}),'Bestand als instructie')
             req={'model':filt['MD'][0],'messages':[meta['user_message']]}
             eis(filt['adapt'](req,{})['options']['num_ctx']==cfg['context'][cfg['snel']],'Context uit plan')

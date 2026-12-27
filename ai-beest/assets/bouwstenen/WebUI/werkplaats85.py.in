@@ -1245,12 +1245,20 @@ async def venster86(request,user,meta,target):
     if not target or target!=route86(meta,user) or not meta.get('chat_id'):return 'Niet bevestigd. Geef de website en de handeling in één zin.'
     if meta.get('machine_id')!=(STORE/'modelpc').read_text().strip() or not meta.get('machine_id'):
         return 'Niet bevestigd. Selecteer de gekoppelde Windows-pc in de map Mijn pc en stuur de opdracht opnieuw. Er is niets geopend.'
+    route=target
+    tab=route.startswith('tab:')
+    target=route.removeprefix('tab:')
     if not re.fullmatch(r'[a-z0-9.-]{1,130}',target):return 'Niet bevestigd. Controleer het webadres.'
     name={'mail.google.com':'Gmail','newtab':'een nieuw tabblad','www.google.com':'Google','drive.google.com':'Google Drive','calendar.google.com':'Google Agenda','www.youtube.com':'YouTube'}.get(target,target)
-    key=hashlib.sha256((uid+'|'+meta['chat_id']+'|'+target).encode()).hexdigest()[:24]
+    key=hashlib.sha256((uid+'|'+meta['chat_id']+'|'+route).encode()).hexdigest()[:24]
+    success=('OK','EXISTS','LOGIN','WELCOME','TABOK','TABLOGIN','TABWELCOME')
     def finish(state):
         labels={
           'OK':'Chrome is op je pc geopend op '+name+'. Het venster is zichtbaar en de adresbalk is gecontroleerd.',
+          'TABOK':'Chrome heeft een nieuw tabblad geopend.' if target=='newtab' else name+' staat op je pc in een nieuw Chrome-tabblad. Ik heb het aantal tabbladen en het webadres gecontroleerd.',
+          'TABLOGIN':'Het nieuwe Chrome-tabblad toont de aanmeldpagina voor '+name+'. Log daar zelf in. Deel hier geen wachtwoord of code.',
+          'TABWELCOME':'Het nieuwe Chrome-tabblad toont de startpagina van Gmail. Je inbox is niet gecontroleerd.',
+          'NOCOUNT':'Ik kon de tabbladen in Chrome niet tellen. Ik heb niets geopend.',
           'EXISTS':'Het Chrome-venster met '+name+' stond al open. Ik heb het adres opnieuw gecontroleerd. Er is geen extra venster geopend.',
           'LOGIN':'Chrome toont op je pc de aanmeldpagina voor '+name+'. Log daar zelf in. Deel hier geen wachtwoord of code.',
           'WELCOME':'De startpagina van Gmail is zichtbaar in Chrome. Open daar zelf je account. Je inbox is niet gecontroleerd.',
@@ -1263,8 +1271,8 @@ async def venster86(request,user,meta,target):
           'OFFLINE':'Ik kreeg geen bevestiging van Tether. Controleer de geselecteerde computer en de verbinding. Ik heb geen tweede opdracht verstuurd.',
           'STOP':'Noodstop actief. Geen nieuwe opdracht verstuurd.'}
         line=labels.get(state,'De browseractie is niet bevestigd. Controleer het scherm op de pc.')
-        if state=='OK' and target=='mail.google.com':line+=' Ik heb je mailbox niet gelezen.'
-        return ('QRESULTAAT 'if state in ('OK','EXISTS','LOGIN','WELCOME')else 'Niet bevestigd. ')+line
+        if state in ('OK','TABOK') and target=='mail.google.com':line+=' Ik heb je mailbox niet gelezen.'
+        return ('QRESULTAAT 'if state in success else 'Niet bevestigd. ')+line
     with data() as c:
         sent=c.execute("INSERT OR IGNORE INTO acties(uid,msg,soort,staat,resultaat,stamp) VALUES(?,?,'browser86','gestart','',?)",(uid,msg,int(time.time()))).rowcount
         if not sent:
@@ -1282,7 +1290,7 @@ async def venster86(request,user,meta,target):
             states=re.findall(r'BROWSER86_([A-Z]+)',text)
             return states[-1] if states else 'OFFLINE'
         # Een vervolgverzoek controleert alleen het eerdere venster van deze chat.
-        result=await run('check' if herhaal86(raw) else 'open')
+        result=await run('check' if herhaal86(raw) else 'tab' if tab else 'open')
         if result in ('UNCERTAIN','OFFLINE')and not (STORE/'STOP').exists():
             # Een verloren terugmelding mag alleen een controle veroorzaken.
             stat=await run('check')
@@ -1290,5 +1298,5 @@ async def venster86(request,user,meta,target):
     except Exception:result='OFFLINE'
     finally:
         with data() as c:
-            c.execute("UPDATE acties SET staat=?,resultaat=? WHERE uid=? AND msg=? AND soort='browser86'",('gereed' if result in ('OK','EXISTS','LOGIN','WELCOME')else 'controle',result,uid,msg))
+            c.execute("UPDATE acties SET staat=?,resultaat=? WHERE uid=? AND msg=? AND soort='browser86'",('gereed' if result in success else 'controle',result,uid,msg))
     return finish(result)

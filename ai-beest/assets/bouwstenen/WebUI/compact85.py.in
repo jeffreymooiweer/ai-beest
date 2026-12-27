@@ -419,6 +419,7 @@ async def configure(body,meta,identity):
     dest86=route86(meta,identity) if auto else ''
     stop86=auto and not ev and not meta.get('automation_id') and not meta.get('task') and not meta.get('files') and ingetrokken86(q)
     vraag86=auto and not dest86 and herhaal86(q) and not meta.get('automation_id') and not meta.get('task') and not meta.get('files')
+    if auto and not dest86 and not ev and onduidelijk89(q,meta):vraag86=True
     if stop86 or vraag86:dest86='geen_actie'
     if auto and not dest86 and browservraag87(q,meta):dest86='alleen_uitleg'
     pc86=bool(BROWSER87 and dest86 and dest86 not in ('geen_actie','alleen_uitleg') and lokaal87(meta))
@@ -1595,7 +1596,7 @@ def ontbreekt86(b,meta,ev):
     return {**only17(b,set()),'messages':[dict(role='user',content='De gevraagde functie is niet beschikbaar voor deze opdracht. Meld dit kort, zonder nieuwe acties of aannames over bestanden of de verbinding.')],'think':False,'options':{**(b.get('options')or{}),'temperature':0.0,'num_predict':68}}
 
 def stil86(label):
-    return 'Geen actie uitgevoerd.' if label=='gestopt86' else 'Welke opdracht bedoel je precies? Geef de volledige opdracht opnieuw. Ik heb geen actie uitgevoerd.'
+    return 'Geen actie uitgevoerd.' if label=='gestopt86' else 'Welke opdracht bedoel je precies? Geef één volledige opdracht, bijvoorbeeld “Open example.com in een nieuw tabblad”. Ik heb geen actie uitgevoerd.'
 
 def eind86(body,identity):
     if not identity or not identity.get('id') or owner(identity)!=(STORE/'beheer').read_text().strip():return body

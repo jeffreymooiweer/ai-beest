@@ -41,6 +41,33 @@ internal static class Program {
         },IntPtr.Zero);
         return found;
     }
+    // Alleen de tabstrook van Chrome. Lees geen titels of webinhoud.
+    static int TabCount(IntPtr h){
+        try {
+            var root=AutomationElement.FromHandle(h);
+            var q=new Queue<(AutomationElement el,int depth)>();
+            var walker=TreeWalker.ControlViewWalker;
+            q.Enqueue((root,0));
+            int tabs=0,nodes=0;
+            while(q.Count!=0){
+                if(++nodes>420)return -1;
+                var (el,depth)=q.Dequeue();
+                var kind=el.Current.ControlType;
+                if(kind==ControlType.TabItem){tabs++;continue;}
+                if(kind==ControlType.Document||kind==ControlType.List||kind==ControlType.Menu||
+                   kind==ControlType.Tree||kind==ControlType.Edit||kind==ControlType.Button||
+                   kind==ControlType.Text||kind==ControlType.Hyperlink||kind==ControlType.DataGrid||
+                   kind==ControlType.ToolBar||depth>=10)continue;
+                var child=walker.GetFirstChild(el);
+                for(int n=0;child!=null;n++){
+                    if(n>=240)return -1;
+                    q.Enqueue((child,depth+1));
+                    child=walker.GetNextSibling(child);
+                }
+            }
+            return tabs>0?tabs:-1;
+        }catch{return -1;}
+    }
     static string? Address(IntPtr h){
         // Alleen de browserbalk. Doorzoek nooit documenten, tabtitels of formulieren.
         var root=AutomationElement.FromHandle(h);
@@ -71,10 +98,16 @@ internal static class Program {
         if(!Visible(h))return "";
         string? address;
         try{address=Address(h);}catch{return "";}
+        return Classify(address,target);
+    }
+    static string Classify(string? address,string target){
         if(address==null)return "";
         if(target=="newtab")return address is "" or "chrome://newtab/" or "chrome://new-tab-page/" or "about:blank"?"OK":"";
         if(string.IsNullOrEmpty(address)||address.StartsWith("http://",StringComparison.OrdinalIgnoreCase))return "";
-        if(!Uri.TryCreate(address.Contains("://")?address:"https://"+address,UriKind.Absolute,out var uri) || uri.Scheme!="https" || !uri.IsDefaultPort||uri.UserInfo!="")return "";
+        // Chrome kan het protocol vooraan verbergen. Een URL verderop in
+        // een terugkeerparameter is geen protocol van de zichtbare pagina.
+        string full=Regex.IsMatch(address,@"\A[a-zA-Z][a-zA-Z0-9+.-]*:")?address:"https://"+address;
+        if(!Uri.TryCreate(full,UriKind.Absolute,out var uri) || uri.Scheme!="https" || !uri.IsDefaultPort||uri.UserInfo!="")return "";
         string domain=uri.IdnHost.ToLowerInvariant();
         if(domain==target||"www."+domain==target||"www."+target==domain)return "OK";
         if(domain=="accounts.google.com"&&target is "mail.google.com" or "drive.google.com" or "calendar.google.com" or "docs.google.com")return "LOGIN";
@@ -99,14 +132,16 @@ internal static class Program {
             b[0]==203&&b[1]==0&&b[2]==113);
     }
     static string Run(string[] args){
-        if(args.Length!=3||args[0] is not ("open" or "check")||!Target(args[1])||!Regex.IsMatch(args[2],@"\A[a-f0-9]{24}\z"))return "BLOCK";
+        if(args.Length!=3||args[0] is not ("open" or "tab" or "check")||!Target(args[1])||!Regex.IsMatch(args[2],@"\A[a-f0-9]{24}\z"))return "BLOCK";
         if(!File.Exists(Chrome))return "NOCHROME";
         string host=args[1],key="Qwen.Browser86."+args[2];
         using var guard=new Mutex(false,@"Local\Qwen.Browser86");
         try{if(!guard.WaitOne(1200))return "BUSY";}catch(AbandonedMutexException){}
         try{
             var old=Windows();
+            bool tab=args[0]=="tab";
             foreach(IntPtr h in old.Where(h=>GetProp(h,key)!=IntPtr.Zero)){
+                if(tab)break;
                 if(args[0]=="open"&&IsIconic(h)){ShowWindowAsync(h,9);Thread.Sleep(300);}
                 var known=Check(h,host);
                 if(known!=""){
@@ -123,16 +158,22 @@ internal static class Program {
             }
             string start=host=="newtab"?"chrome://newtab/":"https://"+host+"/";
             var psi=new ProcessStartInfo(Chrome){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(Chrome)!};
-            psi.ArgumentList.Add("--new-window");
+            var before=new Dictionary<IntPtr,int>();
+            if(tab){
+                foreach(var h in old.Take(8))before[h]=TabCount(h);
+                if(old.Count>8||old.Count>0&&before.Values.All(v=>v<1))return "NOCOUNT";
+            }else psi.ArgumentList.Add("--new-window");
             psi.ArgumentList.Add(start);
             using var proc=Process.Start(psi);
             var sw=Stopwatch.StartNew();
             var first=new Dictionary<IntPtr,(long when,string value)>();
             while(sw.ElapsedMilliseconds<11500){
                 Thread.Sleep(260);
-                foreach(var h in Windows().Where(h=>!old.Contains(h))){
+                foreach(var h in Windows().Where(h=>!old.Contains(h)||tab&&before.GetValueOrDefault(h)>0)){
+                    if(tab&&!Visible(h))continue;
                     var now=Check(h,host);
                     if(now==""){first.Remove(h);continue;}
+                    if(tab&&TabCount(h)<=before.GetValueOrDefault(h)){first.Remove(h);continue;}
                     if(!first.TryGetValue(h,out var hit)||hit.value!=now){
                         first[h]=(sw.ElapsedMilliseconds,now);continue;
                     }
@@ -140,13 +181,35 @@ internal static class Program {
                     if(sw.ElapsedMilliseconds-hit.when<delay||!Visible(h))continue;
                     if(!SetProp(h,key,(IntPtr)1))return "UNCERTAIN";
                     SetForegroundWindow(h);
-                    return now;
+                    return tab?"TAB"+now:now;
                 }
             }
             return "UNCERTAIN";
         }finally{guard.ReleaseMutex();}
     }
     [MTAThread] static void Main(string[] args){
+        if(args.Length==1&&args[0]=="--zelftest"){
+            // Fictieve adressen. Deze proef start geen browser en maakt geen verbinding.
+            const string gmail="mail.google.com";
+            var tests=new (string? address,string target,string expected)[]{
+                ("accounts.google.com/signin?continue=https://mail.google.com/",gmail,"LOGIN"),
+                ("https://accounts.google.com/signin?service=mail",gmail,"LOGIN"),
+                ("workspace.google.com/intl/nl/gmail/",gmail,"WELCOME"),
+                ("mail.google.com/mail/u/0/",gmail,"OK"),
+                ("example.org/?continue=https://mail.google.com/",gmail,""),
+                ("https://accounts.google.com.example.org",gmail,""),
+                ("http://mail.google.com/",gmail,""),
+                ("https://test@mail.google.com/",gmail,""),
+                ("https://mail.google.com:8080/",gmail,""),
+                ("login.live.com/?next=https://outlook.live.com/","outlook.live.com","LOGIN"),
+                ("chrome://newtab/","newtab","OK"),
+                (null,"newtab","")
+            };
+            int errors=tests.Count(t=>Classify(t.address,t.target)!=t.expected);
+            Console.WriteLine($"Adrescontrole {tests.Length-errors}/{tests.Length}");
+            Environment.ExitCode=errors==0?0:1;
+            return;
+        }
         using var timer=new Timer(_=>Environment.Exit(4),null,19000,Timeout.Infinite);
         try{Console.WriteLine("BROWSER86_"+Run(args));}catch{Console.WriteLine("BROWSER86_ERROR");}
     }

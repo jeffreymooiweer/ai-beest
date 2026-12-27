@@ -1,7 +1,7 @@
 """
 title: AI-Beest Auto
 description: Lokale modelkeuze voor alleen het gekoppelde werkruimtemodel.
-version: 1.1.0
+version: 1.1.1
 """
 # Alleen aan ai-beest-auto koppelen, nooit als globaal filter aanzetten.
 __HERKENNING__
@@ -33,8 +33,8 @@ def opdracht(q,meta):
     if meta.get('files') or (meta.get('user_message')or{}).get('files'):return ''
     ft=meta.get('features')or{}
     if ft.get('image_generation') or ft.get('voice'):return ''
-    if doel86(q) or browservraag87(q,meta):return 'browser'
     if ingetrokken86(q):return 'stop'
+    if doel86(q) or browservraag87(q,meta) or onduidelijk89(q,meta):return 'browser'
     return tekstprofiel87(q,meta,'standaard',[],True)
 
 def status(mode,meta):

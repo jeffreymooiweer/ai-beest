@@ -40,7 +40,7 @@ Een nieuwe download verandert op zichzelf niets aan je draaiende AI. Je kunt kle
 
 - **De juiste hulp bij de vraag.** Probeer een kort antwoord, een lastige planning en daarna weer een kort antwoord. De assistent controleert welk model het werk deed en hoeveel tijd het wisselen kostte.
 - **Een antwoord dat je kunt gebruiken.** De assistent probeert onder meer rekenvragen, vertalingen met ‘niet’, code en gegevens uit een tekst met een misleidende zin.
-- **Echt geopend?** Als je voor zichtbare pc-bediening kiest, telt de tekst ‘geopend’ alleen mee als het juiste venster en webadres zijn gecontroleerd. Zonder koppeling hoort de chat dat aan te geven. De inbegrepen uitbreiding voor Chrome is voor Windows en vraagt aparte toestemming.
+- **Echt geopend?** Als je voor zichtbare pc-bediening kiest, telt de tekst ‘geopend’ alleen mee als het juiste venster en webadres zijn gecontroleerd. Zonder koppeling hoort de chat dat aan te geven. De inbegrepen uitbreiding voor Chrome is voor Windows en vraagt aparte toestemming. Bij “Open Wikipedia in een nieuw tabblad” controleert ze zowel de adresbalk als het aantal tabbladen. Bij een onduidelijke bestemming hoort de assistent om uitleg te vragen.
 
 ## Wat zeg ik als de assistent me vragen stelt?
 

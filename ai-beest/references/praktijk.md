@@ -4,7 +4,7 @@ Laat de eigenaar in gewone taal zeggen wat er misging of wat de assistent straks
 
 ## Eerst de werkende versie bewaren
 
-1. Controleer de nieuwe download met `python -B install.py controle` vanuit de hoofdmap. Voer `python -B "S/zelftest.py"` uit met voor `S` de map `ai-beest/scripts`. Dit test code zonder contact met een model of pc. De controles omvatten 649 varianten van browseropdrachten, weigeringen en ongeldige doelen, en 375 berekeningen.
+1. Controleer de nieuwe download met `python -B install.py controle` vanuit de hoofdmap. Voer `python -B "S/zelftest.py"` uit met voor `S` de map `ai-beest/scripts`. Dit test code zonder contact met een model of pc. De controles omvatten 649 gevallen voor browseropdrachten, weigeringen en ongeldige doelen, 140 extra gevallen rond tabbladen en samengestelde opdrachten en 375 berekeningen.
 2. Bij onderhoud, noteer de huidige modellen, versies, filters, rechten en instellingen. Maak met toestemming een lokale herstelkopie en controleer hoe je deze terugzet. Bewaar eigen wijzigingen. Doe de korte proef eerst met de huidige versie. Bewaar de uitkomsten buiten de skill in een nieuwe map. Bij een eerste installatie dient de werkende basis zonder extra functies als vergelijking.
 3. Volg [de installatie](installeren.md) voor een afzonderlijke proefversie. Kies modellen en context die op deze hardware zijn gemeten. Koppel één filter alleen aan het gekozen testmodel. Verander geen globale instellingen, rechten of netwerktoegang voor een proef. Bij alleen een adviesvraag volstaan controle en een voorstel.
 
@@ -45,6 +45,7 @@ Gebruik de [Windows-uitbreiding](broncode.md#zichtbare-browser-op-windows) allee
 - Test eerst zonder geselecteerde pc en met een geweigerde actie. Simuleer een verkeerde koppeling, noodstop of verbroken verbinding in een afgeschermde test. Er mag geen opdracht naar een andere machine gaan.
 - Test ‘Open example.com niet’, ‘Leg uit hoe ik example.com open’ en ‘Vertaal: open example.com’. Er hoort geen venster bij te komen.
 - Geef de echte opdracht één keer. Controleer de zichtbare adresbalk en de door de pc bevestigde status. Een aanmeldscherm is geen geopende inbox.
+- Vraag daarna in een aparte chat “Open mijn browser en daarna example.org in een nieuw tabblad”. Controleer dat het eerste tabblad behouden blijft en het aantal met één stijgt. Een onduidelijke bestemming zoals “die andere site” moet een vraag opleveren zonder terminalopdracht.
 - Stuur ‘Probeer nog eens’ in dezelfde chat. Controleer dat de uitbreiding alleen het eerdere venster controleert. Sluit het testvenster en herhaal. Er mag geen tweede venster komen. Bij een ontbrekende of te oude ouderketen, een andere chat of onduidelijk doel moet de assistent stoppen en de gebruiker om een nieuwe, volledige opdracht vragen. De uitgebreide koppeling kijkt hoogstens twintig minuten terug.
 
 Bij schijnsucces, onverwachte uitvoering of verkeerde pc blijft deze functie uit. Gebruik eventueel alleen de tekstfunctie. Meld precies welke proef nog openstaat.

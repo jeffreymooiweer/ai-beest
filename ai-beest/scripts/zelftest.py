@@ -28,6 +28,7 @@ class Pakket(unittest.TestCase):
         self.assertFalse(proef['actief']({'model':'ai-beest-auto'},{}))
         uitgebreid=proefcontrole.referentie(make(modules=['basis','pc'],bediening='bevestigen',netwerk='internet'))
         self.assertEqual(proefcontrole.browser((licht,*uitgebreid)),649)
+        self.assertEqual(proefcontrole.tabbladen((licht,*uitgebreid)),140)
     def test_fases(self):
         r=beest.phases()
         self.assertEqual(list(range(1,85)),[int(x['nr'])for x in r])

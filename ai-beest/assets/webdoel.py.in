@@ -19,6 +19,14 @@ def herhaal86(q):
 def ingetrokken86(q):
     s=tekst86(q)
     return bool(re.match(r'^(?:(?:kun|kan|wil|zou) (?:je|jij) )?(?:(?:open|start|download|verwijder|installeer|verzend|verstuur|stuur|klik|bewaar|wis|ga|surf|navigeer|bezoek)\b[^?!]{0,180}\b(?:niet|geen|nooit|niets|nergens)\b|(?:niet|nooit|geen)\b.{0,120}\b(?:openen|starten|klikken|versturen|wissen|verwijderen|downloaden)\b)',s))
+def onduidelijk89(q,meta):
+    # Een losse, onduidelijke browseropdracht hoort niet bij een algemene terminal.
+    # Uitgebreide taken als zoeken en downloaden houden hun eigen gereedschap.
+    if meta.get('automation_id') or meta.get('task') or meta.get('files') or (meta.get('user_message')or{}).get('files') or (meta.get('features')or{}).get('image_generation'):return False
+    s=tekst86(q)
+    if not s or not re.match(r'^(?:(?:kun|kan|wil|zou) (?:je|jij) |ik wil (?:graag )?(?:dat je )?|graag )?(?:open|start|toon|ga|surf|navigeer|bezoek|laat|zet|de browser|(?:google )?chrome)\b',s):return False
+    if re.search(r'\b(?:zoek|zoeken|onderzoek|download|installeer|bewaar|lees|schrijf|klik|controleer|upload|verwijder|verstuur|stuur|log|zoekopdracht|vergelijk|vul|leg uit|vat samen|vertaal|sluit)\b',s):return False
+    return bool(re.search(r'\b(?:gmail|chrome|browser|webbrowser|browservenster|tabblad|tabje|nieuwe? tab)\b',s))
 def doel86(q):
     s=tekst86(q)
     if not s or not s.isascii() and any(ord(c)>127 and c not in 'éë' for c in s):return ''
@@ -27,17 +35,38 @@ def doel86(q):
     s=re.sub(r'^(?:(?:kun|kan|wil|zou) (?:je|jij) |ik (?:wil|zou) (?:graag )?(?:willen )?dat (?:je|jij) |graag |alsjeblieft )','',s)
     s=re.sub(r'(?:^|(?<= ))(?:voor (?:mij|me)|op (?:mijn|de|deze) (?:windows[- ]?)?(?:pc|computer|bureaublad|scherm)|in (?:een |de |mijn )?(?:nieuw |zichtbaar )?(?:browservenster|(?:google )?chrome|webbrowser|browser)|even|eens|alsjeblieft|alstublieft|aub|graag|zichtbaar|willen|kunnen)(?= |$)','',s)
     s=' '.join(s.split())
-    browser=r'(?:(?:de|het|mijn|een|je) )?(?:nieuwe? )?(?:(?:google )?chrome(?:[- ]browser)?|internetbrowser|webbrowser|browser|browservenster|tabblad|venster van (?:google )?chrome)'
-    s=re.sub(r'^'+browser+r' (?:openen|open|starten|opent|start) en ','',s)
-    s=re.sub(r'^(?:open|start) '+browser+r'(?:, ?| )(?:(?:en|dan|daarna|vervolgens) )*(?=ga |surf |navigeer |open |bezoek |browse |blader |naar )','',s)
+    # Eén opdracht met één bestemming. Een tweede site of andere actie blijft
+    # onderdeel van de tekst en kan daardoor niet als losse host worden goedgekeurd.
+    tab=r'(?:(?:een|het) )?nieuw(?:e)? (?:tabblad|tabje|tab)'
+    plaats=r'(?<!\S)(?:in|op|als) '+tab+r'(?= |$)'
+    apart=bool(re.search(plaats,s))
+    if apart:
+        if len(re.findall(plaats,s))!=1 or re.search(r'\b(?:nieuw|apart) (?:browser)?venster\b',tekst86(q)):return ''
+        s=' '.join(re.sub(plaats,' ',s).split())
+    browser=r'(?:(?:de|het|mijn|een|je) )?(?:nieuwe? )?(?:(?:google )?chrome(?:[- ]browser)?|internetbrowser|webbrowser|browser|browservenster|venster van (?:google )?chrome)'
+    brug=r'(?:, *| (?=(?:en|dan|daarna|vervolgens|verder|ga|surf|navigeer|open|bezoek|browse|blader|naar) ))(?:(?:en|dan|daarna|vervolgens|verder) ){0,4}'
+    m=re.fullmatch(r'(?:(?:open|start|toon) '+browser+r'|'+browser+r' (?:openen|open|starten|opent|start))'+brug+r'(.+)',s)
+    if m:
+        s=m[1]
+        if s.startswith('naar ') and not re.search(r' (?:gaan|surfen|navigeren|gaat)$',s):s='open '+s[5:]
+        elif not re.match(r'^(?:ga|surf|navigeer|open|start|bezoek|browse|blader|naar|toon) ',s) and not re.search(r' (?:openen|starten|opent|start|bezoeken)$',s):s='open '+s
+    s=re.sub(r'^(.+?) (?:openen|starten|opent|start|bezoeken)$',r'open \1',s)
+    m=re.fullmatch(r'(?:open|start|toon) '+tab+r'(?: (?:met|voor|op|naar) (.+))?',s)
+    if m:
+        apart=True
+        if not m[1]:return 'tab:newtab'
+        s='open '+m[1]
+    doel=bestemming89(s,browser)
+    return ('tab:' if apart else '')+doel if doel else ''
+
+def bestemming89(s,browser):
     s=re.sub(r'^(?:dan |daarna |vervolgens )?(?:ga|surf|navigeer|browse|blader) (?:dan |vervolgens |daarna )?naar ','open ',s)
     s=re.sub(r'^(?:open|start) '+browser+r' (?:op|met|naar) ','open ',s)
     s=re.sub(r'^(?:dan |vervolgens |daarna )?naar (.+?) (?:gaan|surfen|navigeren|gaat)$',r'open \1',s)
-    s=re.sub(r'^(.+?) (?:openen|starten|opent|start|bezoeken)$',r'open \1',s)
     s=re.sub(r'^(?:open|bezoek|toon) (?:dan |vervolgens |daarna )','open ',s)
     s=re.sub(r'^laat (.+) zien$',r'open \1',s)
     s=re.sub(r'^zet (.+) open$',r'open \1',s)
-    if re.fullmatch(r'(?:open|start|toon) '+browser,s):return 'newtab'
+    if re.fullmatch(r'(?:open|start|toon) '+browser,s) or s in ('open tabblad','open een tabblad'):return 'newtab'
     m=re.fullmatch(r'(?:open|start|bezoek|toon) (?:(?:de |het )?(?:website|site|pagina) (?:van )?)?(?:(?:mijn|de|een) )?([a-z0-9. /:-]+)',s)
     if not m:return ''
     target=m[1].removeprefix('https://').rstrip('/')
