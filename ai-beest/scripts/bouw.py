@@ -18,7 +18,7 @@ def lokaal_model(url):
     host='['+str(ip)+']' if ip.version==6 else str(ip)
     return f'{u.scheme}://{host}:{u.port}/api/chat'
 
-STAPPEN=('web','lezen','export','venster','typen','software','installeren')
+STAPPEN=('web','meten','lezen','export','venster','typen','software','installeren')
 
 def modellen(p,f,d,dubbel,planners,ctx):
     """Reserveer alleen lokaal gemeten, versiegebonden planners. Geen downloads."""
@@ -97,7 +97,8 @@ def config(p,snel=None,diep=None,denken='bool',routes=(),vision=(),solo=False,ve
 
 def onderdelen(s,cfg):
     """Lever één zelfstandig bestand aan WebUI. Geen imports uit de privéwerkmap."""
-    for sleutel,naam in [('TEKST87','tekstcontrole'),('WEB87','webdoel'),('OPTIES87','denkstand'),('STAND87','gesprek'),('PLAN90','plancontrole'),('TAAL90','bedoeling'),
+    for sleutel,naam in [('TEKST87','tekstcontrole'),('KWALITEIT','kwaliteit'),('REKENHULP','rekenhulp'),
+                         ('WEB87','webdoel'),('OPTIES87','denkstand'),('STAND87','gesprek'),('PLAN90','plancontrole'),('TAAL90','bedoeling'),
                          ('TAKEN91','taken91'),('REGIE91','regie91'),('UITVOER93','uitvoer93')]:
         marker='# @@'+sleutel+'@@'
         if marker in s:s=s.replace(marker,(ROOT/'assets'/(naam+'.py.in')).read_text('utf8'))

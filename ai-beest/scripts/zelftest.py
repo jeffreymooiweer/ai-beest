@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 import beest,lokaal,bouw,meet,vergelijk,keuze,gewichten
 import proefcontrole
 from regieproef import Regie,Profielen,Modelproef
+from chatcontrole import Chatcontrole
 def profiel(**extra):
     return dict(dict(opstelling='een',webui='native',doel='balans',familie='standaard',toegang='lokaal',gebruik='prive',bediening='uit',netwerk='download',modules=['basis'],max_gib=80,gebruikers=1),**extra)
 def hw(v='amd',ram=128,vr=16,free=200,os='Windows'):
@@ -145,7 +146,7 @@ class Pakket(unittest.TestCase):
         with tempfile.TemporaryDirectory()as d,redirect_stdout(io.StringIO()):
             target=Path(d)/'uit'
             bouw.bouw(p,target,bouw.config(p),'C:/AI-Beest')
-            self.assertEqual(len(list(target.rglob('*.in'))),115)
+            self.assertEqual(len(list(target.rglob('*.in'))),116)
             for x in target.rglob('*.in'):
                 s=x.read_text('utf8')
                 self.assertNotIn('__APP',s);self.assertNotIn('__WERK',s)

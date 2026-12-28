@@ -1,7 +1,7 @@
 """
 title: AI-Beest Auto
 description: Lokale modelkeuze voor alleen het gekoppelde werkruimtemodel.
-version: 1.1.1
+version: 1.2.0
 """
 # Alleen aan ai-beest-auto koppelen, nooit als globaal filter aanzetten.
 __HERKENNING__
@@ -86,7 +86,7 @@ def beslis(q,meta=None):
     if mode in ('browser','stop','exact87','vertaal87','vertolk87'):fase=0
     if fase:diep=False
     elif not override:
-        if mode in ('reden87','techniek87','vertolk87'):diep=True
+        if diep112(q,mode):diep=True
         elif mode in ('exact87','vertaal87','browser','stop'):diep=False
     return CFG['diep' if diep else 'snel'],diep,fase
 
@@ -101,6 +101,9 @@ class Filter:
         q=q.strip()
         if not q:return body
         model,diep,n=beslis(q,meta)
+        idx=max((i for i,m in enumerate(msgs) if m.get('role')=='user'),default=-1)
+        if not n and not diep and idx==len(msgs)-1 and gesprek112(q,opdracht(q,meta),msgs,idx):
+            model,diep=CFG['diep'],True
         def image_file(f):
             if not isinstance(f,dict):return False
             file=f.get('file') or {}
@@ -116,10 +119,9 @@ class Filter:
         b['options']=opt
         msgs=[compact(m,max(1024,min(6000,opt['num_ctx']//2)))for m in msgs]
         b['messages']=msgs
-        idx=max((i for i,m in enumerate(msgs) if m.get('role')=='user'),default=-1)
         follow=idx<0 or any(m.get('role')=='tool' or m.get('tool_calls')for m in msgs[idx+1:])
         mode=opdracht(q,meta) if not n and not follow else ''
-        vast=vervolg(q,msgs,meta) if not n and not follow else ''
+        vast=(nakijken112(mode,q,msgs,idx) or vervolg(q,msgs,meta)) if not n and not follow else ''
         if mode or vast:
             b=only17(b,set())
             meta['tools']={}
@@ -152,11 +154,11 @@ class Filter:
         if idx<0 or any(m.get('role')=='tool' or m.get('tool_calls')for m in ms[idx+1:]):return body
         if any(m.get('files') or m.get('images') for m in ms[idx:]):return body
         msg=ms[-1];out=msg.get('output')or[]
-        if msg.get('error') or any(x.get('type')in ('function_call','function_call_output')for x in out):return body
+        if msg.get('error') or msg.get('tool_calls') or any(x.get('type')in ('function_call','function_call_output')for x in out):return body
         q=tekst(ms[idx].get('content')).strip()
         if not q or beslis(q,meta)[2]:return body
         mode=opdracht(q,meta)
-        val=vervolg(q,ms,meta) or status(mode,meta) or (opmaak87(mode,q,tekst(msg.get('content')))if mode else None)
+        val=nakijken112(mode,q,ms,idx) or vervolg(q,ms,meta) or status(mode,meta) or (opmaak87(mode,q,tekst(msg.get('content')))if mode else None)
         if not val:return body
         nieuw={**msg,'content':val}
         if out:

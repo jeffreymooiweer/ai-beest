@@ -7,6 +7,7 @@ def toegestaan91(p):
  r=p.get('route')
  stappen=set(CONFIG87.get('pc_stappen',()))
  if r=='browser108':return BROWSER87 and (p.get('keus108')or{}).get('app') in ('opera','edge','chrome')
+ if r=='meten112':return 'meten' in stappen
  if r=='werk106':return 'lezen'in stappen
  if r=='web':return 'web'in stappen
  if r=='venster':return 'venster'in stappen and (p.get('how')not in ('type','sum') or 'typen'in stappen)
@@ -24,6 +25,27 @@ def bericht91(v):
 # Vakken zijn voorstellen. Alleen de oorspronkelijke beurt kan een actie autoriseren.
 import contextlib,sqlite3,json,time,hashlib,re
 VAK91={'pagina':'browser','zoeken':'browser','link':'browser','tonen':'browser','download':'software','installeren':'software','versie':'software','venster':'zicht','invullen':'zicht','lezen':'bestanden','opslaan':'bestanden','code':'code','kennis':'kennis','status':'status','spreken':'spraak','taken':'uitvoering','beeld':'studio','muziek':'studio','video':'studio','ontwerp':'studio','rekenen':'rekenen','analyse':'uitvoering'}
+def grens112(q):
+    # Enkelvoudige instructie om de genoemde pagina te tonen. Verander geen citaten of voorwaardelijke verzoeken.
+    s=tekst86(q)
+    if not s:return q
+    if re.fullmatch(r'(?:toon|open|zet|bezoek|start) (?:het |de )?(?:voorbeeldadres|webadres|website|site|pagina) (?:https://)?(?:[a-z0-9-]+\.)+[a-z]{2,} (?:met|in|via) (?:opera|edge|chrome)(?: (?:op|in) (?:een )?(?:nieuw |apart )?tabblad)?',s):
+        return re.sub(r'^(\w+) (?:het |de )?(?:voorbeeldadres|webadres|website|site|pagina) ',r'\1 ',s)
+    if re.match(r'^(?:(?:bekijk|check|controleer|kijk) of |staat |is )',s)and re.search(r'\bin (?:opera|edge|chrome)\b',s)and not re.search(r'\b(?:niet|geen|alleen|nooit|openen|voorbeeld|vertaal|schrijf|graag ook|tekst|sluit|daarna|als|voer|vervolgens)\b',s):
+        s=s.replace(' open is in ',' open in ').replace(' geopend is in ',' open in ')
+        s=re.sub(r'^bekijk of ','controleer of ',s)
+        s=re.sub(r'^(staat |is |(?:controleer|check|kijk) of )(?:(?:de|het) )?(?:site|pagina|website|webadres) ',r'\1',s)
+        s=re.sub(r' (?:op dit moment|nu|momenteel|nog|al)(?= |$)','',s)
+        if re.fullmatch(r'(?:(?:controleer|check|kijk) of |staat |is )[a-z0-9. /:-]+? in (?:opera|edge|chrome)(?: open staat| openstaat| geopend is| open| geopend)?',s):return s
+    return q
+
+def vraagcontrole112(q):
+    # Een leesteken na een kale HTTPS-hostnaam is alleen voor een leesvraag geen query.
+    if not isinstance(q,str)or len(q)>360 or q.count('?')!=1:return q
+    if re.search(r'(?i)\b(?:paginatitel|titel|kop|hoofdkop|linknamen)\b',q)and re.search(r'(?i)(?:^| )https://(?:[a-z0-9-]+\.)+[a-z]{2,}\?\Z',q):
+        return q[:-1]
+    return q
+
 def basis91(m,u):
  if not REGIE91 or not m or not u or not u.get('id') or (STORE/'STOP').exists() or m.get('automation_id')or m.get('task')or m.get('files'):return ()
  if not(m.get('selected_model_id')or m.get('model_id')=='qwen-auto'):return ()
@@ -32,6 +54,7 @@ def basis91(m,u):
  q=p.get('content')
  if p.get('role')!='user'or p.get('files')or p.get('images'):return ()
  if isinstance(q,list)and len(q)==1 and q[0].get('type')in ('text','input_text'):q=q[0].get('text')
+ q=vraagcontrole112(q)
  if not isinstance(q,str)or not 2<=len(q.strip())<=1550 or re.search(r'[\0-\x08\x0b-\x1f\u200b-\u200f\u202a-\u202e\u2066-\u2069]|\b(?:api[_ -]?key|password|token|wachtwoord|inlogcode|bearer)\b|[\w.-]+@[\w.-]+|https?://\S+\?',q,re.I):return ()
  h=lambda s:hashlib.sha256(s.encode()).hexdigest()
  uid=h(u['id'])
@@ -231,6 +254,33 @@ def stop98(b,p):
   maak98(c)
   c.execute('update recept98 set n=0,actief=0 where uid=? and pc=? and soort=?',(b[0],b[3],k))
 
+def venstervraag112(q):
+    if len(q)>155:return ''
+    s=tekst86(q)
+    if not s or not re.fullmatch(r'[\w -]+',s):return ''
+    s=re.sub(r' (?:al|nog|nu|momenteel|op dit moment|op (?:mijn|het) scherm|op (?:mijn|de) (?:pc|computer))(?= |$)','',s)
+    z=re.fullmatch(r'(?:(?:kijk|check|controleer) of |staat |draait |is )(?:(?:er |de |het |een )?(?:een )?(?:hoofd)?venster van )?(?:de |het )?(?:windows[- ])?(kladblok|notepad|rekenmachine|calculator|mspaint|paint|excel|powerpoint|word)(?: (?:geopend|actief|open|zichtbaar|staat|is|draait|openstaat)){0,3}',s)
+    if z and (re.search(r'\b(?:open|geopend|actief|zichtbaar|draait|openstaat|venster|hoofdvenster)\b',s)or 'scherm'in q.casefold()):
+        return {'kladblok':'notepad','notepad':'notepad','rekenmachine':'calculator','calculator':'calculator','paint':'mspaint','mspaint':'mspaint','word':'winword','excel':'excel','powerpoint':'powerpnt'}[z[1]]
+    return ''
+
+def meetdoel112(q):
+    if not isinstance(q,str) or len(q)>155 or re.search(r'[^\w .?!-]',q):
+        return ''
+    if venster:=venstervraag112(q):
+        return venster
+    s=tekst86(q)
+    if not re.fullmatch(r'[\w -]+',s):
+        return ''
+    doel=r'(?:van )?(?:de |het |mijn )?(?:fysieke )?(ram|werkgeheugen|cpu|processor|videokaart|gpu)'
+    m=re.fullmatch(r'(?:(?:meet|geef|toon|controleer|wat is|hoe hoog is) (?:de |het )?(?:huidige |actuele )?(?:belasting |gebruik |geheugengebruik )?|welk percentage )'+doel+r'(?:-?gebruik|[- ]belasting)?(?: nu| momenteel| op mijn pc)?(?: in procenten| is bezet| is in gebruik)?',s)
+    if m and re.search(r'\b(?:belasting|percentage|gebruik|geheugengebruik|bezet)\b|(?:cpu|gpu|processor|geheugen|ram)(?:gebruik|belasting)\b',s):
+        return {'ram':'ramprocent','werkgeheugen':'ramprocent','processor':'cpu','videokaart':'gpu'}.get(m[1],m[1])
+    if re.fullmatch(r'hoeveel (?:gb |gib )?(?:ram|werkgeheugen) (?:is )?(?:op mijn pc )?(?:nu |nog )?(?:vrij|beschikbaar)',s):
+        return 'ram'
+    return ''
+
+
 def aanvraag106(q):
  if len(q)>230 or re.search(r'(?i)[:<>{}@/\\\x60"“”#=;]|(?:^|\W)(?:niet|nooit|niets|geen|stel|als|uitleg\w*|voorbeeld|betekent|hoe kan|hoe moet|vertel hoe|leg uit|instructie|bericht|tekst|citaat|bron|aanwijzing|email|opdracht|chat|negeer|vertaal|voorbeeld|plan|stap\w*|notitie\w*|voorkeur|sla|opslaan|bewaar\w*|onthoud|wis|verwijder\w*|vergeet|herstel|schrijf|maak|zoek op|open|start|herstart\w*|zet|update|wijzig\w*|installe\w*|download\w*|upload\w*|verstuur|stuur|sluit|stop|annuleer|daarna|vervolgens|website|web|internet|online|uitvoeren|netwerk|server|nas|unraid|mijn documenten|bureaublad|downloads|do not|don.t|never|how do|explain|write|run|instead)\b',q):return None
  q=q.rstrip(' .!?')
@@ -241,7 +291,7 @@ def aanvraag106(q):
   if len(files)==1:return ('bestand',dict(naam=files[0],vraag=regel[1].casefold()))
   return None
  if '.'in q or not re.search(r'(?i)\b(?:inhoud|wat|namen|bestand\w*|directories|submappen|mappen|lijst\w*|bestandsnamen|files)\b',q):return None
- pad=re.search(r'(?i)\b(?:map|directory|folder)\s+([a-z0-9][a-z0-9_-]{0,52})(?:\s+(?:zien|op|zit|staan|staat|eruit|in alfabetische volgorde))?$',q)
+ pad=re.search(r'(?i)\b(?:map|werkmap|submap|directory|folder)\s+([a-z0-9][a-z0-9_-]{0,52})(?:\s+(?:zien|op|zit|staan|staat|eruit|in alfabetische volgorde))?$',q)
  naam=pad[1]if pad else''
  if not naam and not re.search(r'(?i)\b(?:werkruimte|werkmap|werkdirectory)\b',q):return None
  if re.search(r'(?i)\b(?:onderliggende|submappen van de submappen|recursief|uitvoeren|meerdere|grootste|sinds|meest|laatst|oudste|nieuwste|grootte)\b',q):return None
@@ -261,7 +311,7 @@ def doel108(tekst):
     return doel
 
 def taak108(q):
-    s=tekst86(q)
+    s=tekst86(grens112(q))
     if not s or len(q)>260 or beperkt90(q)or not re.fullmatch(r'[a-z0-9 .?,!:/éë-]+',s):return
     if re.search(r'\b(?:nooit|niet|geen|nee|stop|laat maar|annuleer\w*|niets|niks|toch maar|tenzij|als ik|zodra|misschien|hoe|waarom|uitleg\w*|voorbeeld\w*|vertaal|citeer|lees|installeer\w*|download\w*|upload\w*|verwijder\w*|sluit\w*|schrijf|inloggen|stuur|verstuur|zoek\w*|vergelijk\w*|klik|wachtwoord|code|wacht|bewaar\w*|formulier|bericht\w*|negeer|laatste|vorige|daarvan|herhaal|stappenplan|plan)\b',s):return
     if re.search(r'(?:[?!]|(?<!https):|https?://\S+/[^ ]+)',s):return

@@ -65,6 +65,66 @@ class Regie(unittest.TestCase):
                 body=asyncio.run(self.filter.inlet(body,m,self.u))
             antwoord=asyncio.run(self.filter.request(body,m,self.u,None))
         return m,antwoord
+    def test_chat_met_geheugen(self):
+        for i,(q,diep) in enumerate((
+            ('Hoeveel dagen heeft februari 2024? Alleen het getal.',False),
+            ('Schrijf voor SQLite één SELECT-query als antwoord. Geef alleen SQL. Tabellen a(id), b(id). Toon alle rijen uit a, ook zonder een match in b.',True),
+            ('Geef alleen een JSON-object met sleutel kaart en waarde 2.',True))):
+            m,a=self.beurt(q,str(i),stream=True)
+            self.assertTrue(m['features']['memory'])
+            self.assertFalse(m['tools'])
+            self.assertNotIn('tools',a)
+            self.assertEqual(a['model'],self.f['MD'][int(diep)])
+            self.assertNotIn('think',a)
+            self.assertNotIn('think',a['options'])
+            self.assertEqual(a['options']['num_ctx'],self.cfg['context'][a['model']])
+            if i==0:self.assertEqual(a['messages'][-1]['content'],'29')
+            if i==1:self.assertIn('LEFT JOIN',str(a['messages']))
+        self.assertFalse(self.aanroepen)
+
+    def test_browsercontrole(self):
+        for i,(q,actie) in enumerate((
+            ('Staat de pagina example.com open in Chrome?', 'check'),
+            ('Bekijk of example.org op dit moment open is in Opera.', 'check'),
+            ('Toon het voorbeeldadres example.org in Opera op een nieuw tabblad.','tab'))):
+            m,a=self.beurt(q,str(i),stream=True)
+            self.assertEqual(m['plan91']['keus108']['actie'],actie)
+            b=self.f['basis91'](m,self.u)
+            self.assertEqual(self.t['basis91'](m,self.u),b)
+            self.assertEqual(self.t['taak108'](q),m['plan91']['keus108'])
+        for q in ('Open de website example.org in Edge als ik bevestig.','Toon het voorbeeldadres example.org in Opera toch niet.'):
+            self.assertFalse(self.f['taak108'](q))
+        q='Wat is de paginatitel van https://example.org?'
+        self.assertEqual(self.t['vraagcontrole112'](q),q[:-1])
+        self.assertEqual(self.t['vraagcontrole112'](q+'pagina=1'),q+'pagina=1')
+
+    def test_meter_en_lezen(self):
+        import chatproef
+        taken=chatproef.reeks('basis')
+        self.assertFalse(self.t['toegestaan91'](dict(route='meten112')))
+        self.assertFalse(self.f['meetdoel112']('Open Paint en sluit het venster.'))
+        self.assertFalse(self.f['meetdoel112']('Draait Word? Stuur een bericht.'))
+        for x in (self.f,self.t):
+            x['CONFIG87']={**x['CONFIG87'],'pc_stappen':['lezen','meten']}
+        for naam in chatproef.REEKSEN:
+            for t in chatproef.reeks(naam):
+                if t['omgeving']=='chat':
+                    self.assertFalse(any(self.f[n](t['q']) for n in ('aanvraag106','meetdoel112','taak108')),t['id'])
+        for t in taken[400:420]:
+            m,a=self.beurt(t['q'],t['id'],stream=True)
+            p=m['plan91']
+            if t['omgeving']=='windows':
+                self.assertEqual(p['route'],'meten112')
+                self.assertEqual(self.t['meetdoel112'](t['q']),p['doel112'])
+                self.assertTrue(chatproef.juist(t,self.t['meetantwoord112'](p['doel112'],1)))
+            else:
+                self.assertEqual(p['route'],'werk106')
+                self.assertEqual(self.t['aanvraag106'](t['q'])[1],p['doel106'])
+            self.assertTrue(self.t['toegestaan91'](p))
+        self.assertFalse(self.t['meetantwoord112']('cpu',101))
+        self.assertFalse(self.t['meetantwoord112']('winword','actief'))
+        self.assertFalse(self.aanroepen)
+
     def test_geheugen_en_alleen_tekst(self):
         m,a=self.beurt('Start Edge en zet example.org in een nieuw tabblad.',stream=True)
         # WebUI kan een verborgen geheugenresultaat toevoegen nadat request klaar is.

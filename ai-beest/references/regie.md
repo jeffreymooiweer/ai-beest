@@ -5,7 +5,7 @@ Gebruik deze uitbreiding voor complexe plannen of handelingen op een gekozen pc.
 ## Wat wil de gebruiker?
 
 1. Is alleen een antwoord, een stappenplan of ook uitvoering gewenst? Bespreek welke opdrachten de lokale modelhost mag beoordelen. Bij de uitgebreide optie kan ook een korte tekstvraag naar het lokale model gaan.
-2. Alleen bij pc-bediening, welke computer, welke browser en welke handelingen? Laat de gebruiker kiezen uit zichtbare websites, openbare pagina’s lezen, een werkmap, vensters, typen, een export, geïnstalleerde software controleren of installeren. Vraag specifiek akkoord voor de betreffende toegang. Via een aparte server loopt de bediening naar de gekozen pc. Een modelhost heeft niet automatisch recht op bediening.
+2. Alleen bij pc-bediening, welke computer, welke browser en welke handelingen? Laat de gebruiker kiezen uit zichtbare websites, openbare pagina’s lezen, een werkmap, metingen van vensters en belasting, vensters openen, typen, een export, geïnstalleerde software controleren of installeren. Vraag specifiek akkoord voor de betreffende toegang. Via een aparte server loopt de bediening naar de gekozen pc. Een modelhost heeft niet automatisch recht op bediening.
 3. Is extra lokale opslag van bewezen werkwijzen gewenst? Begin met hergebruik uit. Het uitgebreide filter heeft ook dan tijdelijke status nodig voor de huidige taak, foutcontrole en het voorkomen van dubbele uitvoering. Wie die opslag niet wil, kan de lichte filter kiezen.
 4. Hoe belangrijk is wachttijd? Gebruik eerst de twee gekozen routes of één geschikt model. Meet de [proef met extra modellen](modelproef.md) alleen als de gebruiker die wil.
 
@@ -70,6 +70,7 @@ Gebruik Tether en Open Terminal op de gekozen Windows-pc. Verifieer de match met
 | Naam | Gekozen handeling |
 |---|---|
 | web | Een openbare titel en zichtbare links lezen. Een kleine afwijking in een linknaam mag alleen met één unieke match worden hersteld. |
+| meten | Alleen op Windows. Controleer of een ondersteunde app een zichtbaar hoofdvenster heeft, hoeveel geheugen vrij of bezet is of hoe druk de CPU of GPU is. Gebruik `meter112.py` en test de tellers op het gekozen apparaat. |
 | lezen | Een begrensde lijst uit de werkmap of de eerste of laatste regel van een klein TXT-, CSV- of MD-bestand daar. |
 | export | Met web een titel of vergelijking bewaren als TXT of DOCX en teruglezen. |
 | venster | Een ondersteund Windows-venster opzoeken of openen. |
@@ -84,3 +85,9 @@ De taakstatus kan onder meer bestemmingen, bestandsnamen en korte bewijsregels b
 Controleer met [de praktijkproef](praktijk.md) of de gekozen computer, browser, bestemming en het nieuwe tabblad werkelijk kloppen. Test ook een vraag om uitleg, een ingetrokken opdracht, een uitgevallen verbinding, een dubbel verzoek, een onduidelijke dienst en een geweigerde actie. Bij een handeling met gevolgen telt een uitblijvend antwoord als onzeker. Verifieer eerst de toestand voordat je iets opnieuw probeert. Controleer dat een fout geen tweede installatie, toetsaanslag of export veroorzaakt. Controleer vanaf de telefoon apart de terugmelding in de chat als de gebruiker dat wil.
 
 Bewaar bij een update de vorige filter, tool, Windows-hulpen, modelversies en lokale instellingen samen. Herstel bij een verslechtering die set, zet de kandidaat uit en behoud gesprekken, modellen en andere eigen wijzigingen. Noteer welke stappen echt via de chat, via een API of alleen in een simulatie zijn getest.
+
+## Windows-metingen uitproberen
+
+`--pc-stap meten` is optioneel. Gebruik de bestaande verbinding met de door de eigenaar gekozen pc en bevestig de eerste proef in de normale interface. Deze keuze geeft op zichzelf geen toestemming om programma's te starten, bestanden te lezen of tekst in te voeren. Controleer met de optie uit dat de assistent geen programma opent bij een statusvraag. Controleer daarna met de optie aan zowel een open als een gesloten venster. Vergelijk de resultaten met wat de gebruiker ziet.
+
+De controle telt zichtbare hoofdvensters van een beperkte lijst programma's in dezelfde Windows-sessie. Een achtergrondproces en een tweede bureaublad kunnen buiten beeld blijven. Alleen de telling of meetwaarde gaat terug. De GPU-meting geeft de drukst bezette GPU-engine aan. Windows kan meerdere grafische chips en tellers tonen. Behandel ontbrekende tellers als onbekend. Activeer de functie uitsluitend na een geslaagde proef op de betreffende hardware.

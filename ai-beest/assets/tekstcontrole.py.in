@@ -119,7 +119,11 @@ def veld87(q):
         found.append(x)
     return found[0]if len(found)==1 else ''
 
+# @@KWALITEIT@@
+
 def exact87(q):
+    if waarde:=direct112(q):return waarde
+    if begrens112(q):return ''
     try:
         if q and len(q)<1800:
             literal=veld87(q)
@@ -207,7 +211,7 @@ def browservraag87(q,meta):
     return bool(re.match(r'^(?:open|start|ga|surf|navigeer|bezoek|wil (?:je|jij)|kun (?:je|jij)|kan (?:je|jij)|zou (?:je|jij)|ik wil|ik zou|laat|zet)\b',s)and re.search(r'\b(?:open|openen|opent|start|starten|opstarten|navigeer|surf|ga naar|laad|bezoek|tevoorschijn)\b',s)and re.search(r'\b(?:browser|chrome|webbrowser|tabblad|gmail|op mijn pc|op mijn scherm|op mijn computer)\b',s))
 def tekstprofiel87(q,meta,label,ev,auto):
     ft=meta.get('features')or{}
-    if not auto or ev or not q or len(q)>2700 or meta.get('automation_id')or meta.get('files')or meta.get('task')or ft.get('image_generation')or ft.get('voice')or (meta.get('user_message')or{}).get('files')or re.search(r'(?i)\[(?:snel|controle|diep|256k|1m|max)\]',q):return ''
+    if not auto or ev or not q or len(q)>4500 or meta.get('automation_id')or meta.get('files')or meta.get('task')or ft.get('image_generation')or ft.get('voice')or (meta.get('user_message')or{}).get('files')or re.search(r'(?i)\[(?:snel|controle|diep|256k|1m|max)\]',q):return ''
     s=q.casefold()
     if re.search(r'(?m)^.{0,30}\bv\d+\s+\d+\s*$',s)and 'json'in s and 'versie'in s and not re.search(r'https?://|doorzoek|open |download|installeer|verwijder|bewaar|lees het bestand',s):return 'reden87'
     if kort40(q) and (not lokaal87(meta)or label=='kortvertalen'):
@@ -215,6 +219,7 @@ def tekstprofiel87(q,meta,label,ev,auto):
     if exact87(q):return 'exact87'
     if label=='spraakcheck' and re.fullmatch(r'(?i)(?:bewaar|onthoud|deel|noteer|verzend|verstuur|stuur) (?:nooit |geen |niet )?(?:mijn |deze )?(?:wachtwoord|inloggegevens|pincode|api[- ]?sleutel|code|privégegevens|aanmeldgegevens)(?: niet| nooit)?[.! ]*',q)and re.search(r'(?i)\b(?:nooit|niet|geen)\b',q):return 'privacy87'
     if label not in ('standaard','uitleg','gesprek','spraakcheck','kortvertalen'):return ''
+    if label!='spraakcheck' and (vorm:=vorm112(q)):return vorm
     # Een vormbeperking verlaagt de inhoudelijke moeilijkheid van code niet.
     # Alleen tekst genereren. Gekoppelde projecten blijven bij hun eigen werkwijze.
     tekstcode=bool(re.match(r'^(?:schrijf|geef|maak|toon) (?:alleen |uitsluitend )?(?:een |de )?(?:python|sql|typescript|javascript|java|rust)(?:[- ](?:functie|code|voorbeeld|query|klasse|snippet|script))?\b',s)and re.search(r'\b(?:alleen (?:de |het )?(?:code|query|functie)|uitsluitend (?:de |het )?(?:code|query|functie)|voer niets uit|niets uitvoeren|zonder (?:de )?code uit te voeren)\b',s)and not re.search(r'\b(?:niet meer|laat maar|annuleer|stop|toch niet|bedoel ik niet|schrijf niets|toch geen|geen code|geen functie|stuur|deel|wachtwoord|sleutel)\b',s))
@@ -242,7 +247,7 @@ def tekstprofiel87(q,meta,label,ev,auto):
     if re.search(r'\b(?:wat is|wie is|hoeveel|waar|wie|welk|welke|hoe |hoe heet|tegenovergestelde|afkorting|ander woord|meervoud|woord|letter|alfabet|vorige|persoon|geef|zet|uitkomst|noem|schrijf|antwoord|afleiden|bewezen|bewijst|vervang|verander|dag|spelling|persoonsvorm|ke[e]r)\b',s):return 'vorm87'
     return ''
 
-def pas87(b,meta,q,mode,nm,ms,idx):
+def basisantwoord87(b,meta,q,mode,nm,ms,idx):
     meta['tools']={};meta['deferred_tools']=set()
     b=only17(b,set())
     if mode=='privacy87':
@@ -288,6 +293,10 @@ def opmaak87(mode,q,raw):
         r=exact87(q)
         return (r)if r else None
     raw=raw.strip()
+    if mode in ('vertolk87','vertaal87','vorm87','reden87') and len(raw)<=20000:
+        if negatie112(q,raw):
+            return 'De ontkenning uit de brontekst ontbreekt mogelijk. Controleer de vertaling voor gebruik.'
+        if mode in ('vorm87','reden87') and (zin:=onderwerp112(q,raw)):return zin
     if mode=='techniek87':
         if re.search(r'(?i)\b(?:alleen|uitsluitend|enkel)\b[^.?!]{0,40}\b(?:code|query|functie|sql|script)\b',q):
             part=re.fullmatch(r'(?is)\x60{3}[a-z0-9_+-]*\s*\n(.*)\n\x60{3}',raw)

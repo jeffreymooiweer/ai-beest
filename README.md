@@ -34,10 +34,28 @@ Bespreek de aanpassingen met mij. Herhaal na akkoord de tests en laat
 alleen verbeteringen staan. Laat mijn chats, modellen en rechten intact.
 ```
 
-Een nieuwe download verandert op zichzelf niets aan je draaiende AI. Je kunt klein beginnen. Wil je uitgebreider testen hoe de chat reageert, voeg dan toe **“Gebruik ook de 240 oefenvragen en houd 80 andere vragen apart voor de eindcontrole.”** Dat kost meer tijd. Je krijgt te zien welke antwoorden verbeterden en wat nog fout ging.
+Een nieuwe download verandert op zichzelf niets aan je draaiende AI. Voor een korte controle kun je het bij dit bericht laten. Wil je weten hoe goed je AI een heel gesprek volgt en of hij opdrachten echt uitvoert? Plak dan dit bericht in Codex of Claude Code.
+
+```text
+Haal https://github.com/jeffreymooiweer/ai-beest opnieuw op.
+Gebruik ai-beest/SKILL.md en de chatproef voor mijn eigen Open WebUI.
+Controleer eerst met enkele vragen of mijn normale instellingen en
+chatgeheugen werken. Vertel me hoelang de 500 opdrachten ongeveer
+gaan duren en wat er in mijn chatlijst en geheugen terecht kan komen.
+Vraag mijn akkoord voor de lange proef. Test alleen wat ik gebruik.
+Onderzoek de fouten, maak een herstelkopie en bespreek verbeteringen
+met me. Test daarna opnieuw. Houd de 40 reservevragen apart.
+Laat me in gewone taal zien wat beter ging, wat trager werd en wat
+nog misgaat. Bewaar alle resultaten privé op mijn computer.
+```
+
+De [chatproef](ai-beest/references/chatproef.md) telt 500 opdrachten in 451 gesprekken. Sommige vragen bouwen op elkaar voort. Daarnaast zijn er 40 reservevragen en 40 gerichte controles. Zo kun je nagaan of de AI een nieuwe situatie ook aankan. Zonder pc-koppeling blijven de bijbehorende proeven achterwege. Het verslag laat dat apart zien.
 
 ## Wat is erbij gekomen?
 
+- **Een gesprek blijven volgen.** Stel dat drie spelers punten overdragen of van rol wisselen. De assistent controleert bij herkenbare vragen de tussenstand aan de hand van eerdere berichten. Ook bij vertalen let hij op een weggevallen woord als “niet”.
+- **Beter rekenen en gegevens controleren.** Bij eenvoudige vragen kan de computer zelf een datum, tijd of getal controleren. Voor lastige vragen over tabellen, code en voorwaarden kan Auto een krachtiger model kiezen als dat op jouw computer goed werkt.
+- **Kijken of iets al openstaat.** Op Windows kun je apart kiezen voor metingen. Bij “Is Paint al open?” controleert de assistent dan of er een zichtbaar venster is. Paint blijft dicht als het nog niet gestart was.
 - **Je browser kiezen.** Op Windows kun je bijvoorbeeld zeggen “Open Opera en zet Hotmail in een nieuw tabblad”. De uitbreiding controleert het webadres en telt de tabbladen. Een inlogpagina wordt als zodanig gemeld. Je meldt je zelf aan.
 - **Hulp bij ingewikkelde vragen.** Vraag bijvoorbeeld “Maak alleen een plan voor een rapport met twee bronnen, een grafiek en een gesproken samenvatting”. Bij de uitgebreide installatie kan een tweede model de volgorde controleren. Een plan start geen programma’s.
 - **Modellen vergelijken op jouw computer.** Begin met tien opdrachten. De uitgebreide [modelproef](ai-beest/references/modelproef.md) telt er 500 per model, met 116 extra controles als je verder wilt testen. Je ziet welke kandidaat beter antwoordt op jouw soort vragen en hoeveel tijd dat kost. De proef kan uren duren.
@@ -137,4 +155,4 @@ Installeer en test de gekozen functies na mijn akkoord.
 
 [De skill](ai-beest/SKILL.md) · [Installatie](ai-beest/references/installeren.md) · [Alle functies](ai-beest/references/modules.md) · [Modellen](ai-beest/references/modellen.md) · [Prestaties meten](ai-beest/references/meten.md) · [Bronsjablonen](ai-beest/references/broncode.md)
 
-De 108 fasen vormen een keuzelijst. De installatie gebruikt alleen de onderdelen die bij jouw wensen en computer passen. In de repository zitten ook 115 aanpasbare bronsjablonen. Grote modellen, externe programma’s en stemmen worden apart opgehaald als je ervoor kiest en de licentie dat toelaat. Je profiel, aanmeldingen en chatgeschiedenis horen buiten deze openbare map. De pakkettest gebruikt gesimuleerde systemen. De [praktijkproef](ai-beest/references/praktijk.md) helpt de assistent jouw eigen installatie te beoordelen. Een goede uitslag op één computer voorspelt de uitslag op een andere computer niet.
+De 108 fasen vormen een keuzelijst. De installatie gebruikt alleen de onderdelen die bij jouw wensen en computer passen. In de repository zitten ook 116 aanpasbare bronsjablonen. Grote modellen, externe programma’s en stemmen worden apart opgehaald als je ervoor kiest en de licentie dat toelaat. Je profiel, aanmeldingen en chatgeschiedenis horen buiten deze openbare map. De pakkettest gebruikt gesimuleerde systemen. De [praktijkproef](ai-beest/references/praktijk.md) helpt de assistent jouw eigen installatie te beoordelen. Een goede uitslag op één computer voorspelt de uitslag op een andere computer niet.

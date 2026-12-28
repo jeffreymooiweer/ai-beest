@@ -84,11 +84,11 @@ def veilig91(body,m,b,soort,tekst):
  if 'selected_model_id'in m:m['selected_model_id']=MD[0]
  registreer91(b,'taal91',0,0)
  return body
-def registreer91(b,label,a,e,nm=0):
+def registreer91(b,label,a,e,nm=0,ctx=None):
  with db()as c:
   c.execute('CREATE TABLE IF NOT EXISTS snelheid(uid TEXT,chat TEXT,msg TEXT,m INTEGER,ctx INT,label TEXT,ntools INT,events INT,stamp INT,auto INT,PRIMARY KEY(uid,msg))')
   c.execute("delete from snelheid where stamp<?",(int(time.time())-7*86400,))
-  c.execute('insert or replace into snelheid values(?,?,?,?,?,?,?,?,?,?)',(*b[:3],nm,CTX90,label,a,e,int(time.time()),1))
+  c.execute('insert or replace into snelheid values(?,?,?,?,?,?,?,?,?,?)',(*b[:3],nm,ctx or CTX90,label,a,e,int(time.time()),1))
 def vast98(ev,stappen):
  # Afbreken bij herhaalde fouten, drie gelijke antwoorden op dezelfde functie,
  # of een eenvoudige inspectie die ongericht blijft zoeken.
@@ -113,6 +113,26 @@ def vrij91(q,m):
   fn=globals().get('choice'+str(i))
   if fn and fn(q)[0]not in ('standaard','venster','gesprek','uitleg'):return True
  return False
+def chatantwoord112(body,m,b,ms,idx):
+ # Dezelfde tekstcontrole, na apparaat- en accountcontrole. Geen pc-rechten toevoegen.
+ q=b[-1]
+ if idx<0 or idx!=len(ms)-1 or inhoud112(ms[idx].get('content')).strip()!=q:return
+ if (m.get('features')or{}).get('voice') or any(x.get('images') or x.get('files') for x in ms):return
+ if any(isinstance(x.get('content'),list) and not inhoud112(x['content'])for x in ms):return
+ if herhaal86(q) or doel86(q) or onduidelijk89(q,m) or browservraag87(q,m) or ingetrokken86(q):return
+ mode=tekstprofiel87(q,m,'standaard',[],True)
+ if mode not in ('exact87','vorm87','reden87','techniek87','json87','vertolk87','vertaal87'):return
+ if taalgrens98(q) in ('stop','vragen','plan') and not (mode=='techniek87' and analyse112(q,q.casefold())=='query'):return
+ nm=int(diep112(q,mode,gesprek112(q,mode,ms,idx)))
+ z=pas87(body,m,q,mode,nm,ms,idx)
+ z['model']=MD[nm]
+ z['options']['num_ctx']=CONFIG87['context'][MD[nm]]
+ if 'num_ctx' in z:z['num_ctx']=z['options']['num_ctx']
+ if 'selected_model_id'in m:m['selected_model_id']=MD[nm]
+ if 'tools'in z or z.get('tool_choice'):z=only17(z,set())
+ registreer91(b,mode,0,0,nm,z['options']['num_ctx'])
+ return denkoptie87(z,CONFIG87['denk'],bool(nm))
+
 async def configure(body,meta,identity,aanvraag105=None):
  if not REGIE91:return await huidig90(body,meta,identity)
  m=meta or {}
@@ -131,6 +151,21 @@ async def configure(body,meta,identity,aanvraag105=None):
  if r:
   p=json.loads(r['plan'])
   if p.get('route') and not toegestaan91(p):return veilig91(body,m,b,'vragen','Deze functie is uitgeschakeld. Er is niets uitgevoerd.')
+ elif (not ev and not (m.get('features')or{}).get('voice') and (doel112:=meetdoel112(q))
+       and ('meten' in CONFIG87.get('pc_stappen',()) or venstervraag112(q))):
+  if 'meten' in CONFIG87.get('pc_stappen',()):
+   p=(await toets103(m,identity,'specialist')) or dict(soort='doen',route='meten112',doel112=doel112,stappen=['status'])
+  else:
+   p=dict(soort='vragen',stappen=[],beperkt=True,reden102='De Windows-meting is niet ingeschakeld. Er is niets gestart.')
+  p=opslaan91(b,p)
+ elif (not ev and not (m.get('features')or{}).get('voice') and not taalgrens98(q)
+       and 'lezen' in CONFIG87.get('pc_stappen',()) and aannemen93(q,{'soort':'doen'},m)
+       and (lees112:=aanvraag106(q)) and lees112[1]['naam']
+       and not re.search(r'(?i)\b(?:of|maar|tenzij|zodra|misschien|waarom|uitleggen|wissen|hernoem|privacy|verander|inhoudelijk|vergelijk)\b',q)):
+  p=(await toets103(m,identity,'specialist')) or dict(soort='doen',route='werk106',doel106=lees112[1],stappen=['lezen'])
+  p=opslaan91(b,p)
+ elif not ev and not taak108(q) and (tekst112:=chatantwoord112(body,m,b,ms,idx)):
+  return tekst112
  elif FASE91>=98 and not ev and taalgrens98(q) in ('stop','praten','vragen'):
   p=opslaan91(b,dict(soort=taalgrens98(q),stappen=[],beperkt=True))
  elif not ev and not taalgrens98(q) and (z108:=taak108(q)):

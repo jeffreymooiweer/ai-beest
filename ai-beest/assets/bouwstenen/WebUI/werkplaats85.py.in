@@ -1,7 +1,7 @@
 """
 title: Qwen Werkplaats
 description: Vaste lokale werkwijzen met controle en een taakdossier. Gebruikt uitsluitend de gekoppelde Windows-pc en de opdracht van de eigenaar.
-version: 1.4.0
+version: 1.4.1
 """
 import base64,zlib,re,hashlib,time,sqlite3,json,contextlib,asyncio
 from pathlib import Path
@@ -27,6 +27,7 @@ def context(user,meta,*,only_json=False):
  q=(meta.get('user_message') or {}).get('content')
  if isinstance(q,list):q=' '.join(k.get('text','') for k in q if isinstance(k,dict))
  if not msg or not isinstance(q,str) or not q.strip() or len(q)>3600:raise ValueError('Een expliciete oorspronkelijke gebruikersvraag is vereist.')
+ q=vraagcontrole112(q)
  if not safeinfo(q) and not (only_json and lijstVeilig85(q)):raise ValueError('Geen gevoelige gegevens in deze werkwijze.')
  return uid,msg,q.strip()
 def stopped():

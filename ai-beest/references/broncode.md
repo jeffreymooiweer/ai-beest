@@ -1,6 +1,6 @@
 # De uitgebreide referentie-installatie aanpassen
 
-De map `assets/bouwstenen` bevat 115 tekstsjablonen uit de eerdere installatie. Ze bevatten gespecialiseerde code en ontwerpkeuzes die per computer moeten worden gecontroleerd. De extensie `.in` houdt de bestanden buiten de gewone plugin- en scriptpaden. Ze worden niet gestart bij installatie van de skill. Genereer de kopieën altijd met `bouw.py`. Dit voegt de gedeelde rekenhulp, gesprekscontrole, herkenning van websites en gemeten modelinstellingen in. De doelmap `ontwerp` moet nieuw zijn. Het voorbeeld schrijft uitsluitend in die map.
+De map `assets/bouwstenen` bevat 116 tekstsjablonen. Ze bevatten gespecialiseerde code en ontwerpkeuzes die per computer moeten worden gecontroleerd. De extensie `.in` houdt de bestanden buiten de gewone plugin- en scriptpaden. Ze worden niet gestart bij installatie van de skill. Genereer de kopieën altijd met `bouw.py`. Dit voegt de gedeelde rekenhulp, gesprekscontrole, herkenning van websites en gemeten modelinstellingen in. De filters delen `kwaliteit.py.in` en `rekenhulp.py.in`. Deze werken met het gekozen snelle en diepgaande model, de geteste context per model en de ondersteunde denkstand. Bij één geschikt model kunnen beide rollen samenvallen. Test de gegenereerde bestanden samen via de [chatproef](chatproef.md). De doelmap `ontwerp` moet nieuw zijn. Het voorbeeld schrijft uitsluitend in die map.
 
 ```text
 python -B "S/bouw.py" plan.json ontwerp --bron C:/AI-Beest

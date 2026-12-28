@@ -1,0 +1,68 @@
+"""Optionele, alleen-lezen meting. Stuur uitsluitend één getal terug via de bestaande koppeling."""
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+STAPPEN=__PC_STAPPEN__
+VENSTERS={
+    'notepad':'notepad','calculator':'CalculatorApp,Calculator,Win32Calc',
+    'mspaint':'mspaint','winword':'WINWORD','excel':'EXCEL','powerpnt':'POWERPNT'
+}
+
+# Alleen vaste lokale opdrachten. Geen gebruikersinvoer in de PowerShell-code.
+METING={
+    'cpu':r"""$v=(Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime""",
+    'ram':r"""$v=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB""",
+    'ramprocent':r"""$m=Get-CimInstance Win32_OperatingSystem
+$v=100*(1-$m.FreePhysicalMemory/$m.TotalVisibleMemorySize)""",
+    'gpu':r"""$engines=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine |
+    Where-Object { $_.Name -match '^pid_\d+_luid_' -and $null -ne $_.UtilizationPercentage } |
+    Group-Object -Property { $_.Name -replace '^pid_\d+_', '' }
+$v=($engines | ForEach-Object { ($_.Group | Measure-Object -Property UtilizationPercentage -Sum).Sum } |
+    Measure-Object -Maximum).Maximum"""
+}
+
+
+def opdracht(doel):
+    if doel in VENSTERS:
+        namen=VENSTERS[doel]
+        tekst=r"""Add-Type -Namespace Lokaal -Name Venster -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);'
+$v=@(Get-Process -Name NAMEN -ErrorAction SilentlyContinue | Where-Object {
+    $_.SessionId -eq (Get-Process -Id $PID).SessionId -and $_.MainWindowHandle -ne 0 -and
+    [Lokaal.Venster]::IsWindowVisible($_.MainWindowHandle)
+}).Count""".replace('NAMEN',namen)
+    else:
+        tekst=METING[doel]
+    return ("$ErrorActionPreference='Stop'\n"+tekst+
+            "\nif ($null -eq $v) { exit 1 }\n"+
+            "[Math]::Round([double]$v,2).ToString([Globalization.CultureInfo]::InvariantCulture)")
+
+
+def meet(v):
+    if os.name!='nt' or 'meten' not in STAPPEN or v.get('op')!='meten112' or set(v)!={'op','k','doel'}:
+        raise ValueError()
+    script=opdracht(v['doel'])
+    exe=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
+    p=subprocess.run([str(exe),'-NoProfile','-NonInteractive','-Command',script],
+                     stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                     creationflags=subprocess.CREATE_NO_WINDOW,timeout=14,check=True)
+    s=p.stdout.decode('ascii').strip()
+    if not re.fullmatch(r'\d{1,7}(?:\.\d{1,2})?',s):
+        raise ValueError()
+    return dict(ok=True,waarde=float(s))
+
+
+if __name__=='__main__':
+    v=json.loads(base64.urlsafe_b64decode(sys.argv[1]))
+    if not re.fullmatch('[a-f0-9]{24}',v['k']):
+        raise ValueError()
+    try:
+        uit=meet(v)
+    except Exception:
+        uit=dict(ok=False,reason='GEEN_METING')
+    uit['k']=v['k']
+    print('WERK98_'+base64.urlsafe_b64encode(json.dumps(uit).encode()).decode()+'_EIND98')

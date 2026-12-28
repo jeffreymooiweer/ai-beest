@@ -7,6 +7,7 @@ async def machine93(req,u,m,args,b):
  s=base64.urlsafe_b64encode(json.dumps({**args,'k':token}).encode()).decode()
  if len(s)>4000 or not re.fullmatch(r'[A-Za-z0-9_-]+={0,2}',s):return dict(ok=False,reason='BLOCK')
  cmd=r'__APP_CLI__\python\python.exe -I -B __APP_CLI__\Tools\Regie98\agent.py '+s
+ if args.get('op')=='meten112':cmd=cmd.replace(r'\Regie98\agent.py ',r'\Regie98\meter112.py ')
  if args.get('op')=='werk106':cmd=cmd.replace(r'\Regie98\agent.py ',r'\Regie98\lezen106.py ')
  try:
   r=await asyncio.wait_for(get_machine_json(req,u,m,'/execute',method='POST',body={'cwd':ROOT,'command':cmd}),timeout=95)
@@ -48,6 +49,7 @@ async def uitvoer93(req,u,m):
   p=json.loads(rij91(b)['plan'])
   if not toegestaan91(p):return status93(b,'stop',0,fout93('BLOCK'))
   if p['route']=='browser108':return await open108(req,u,m,b,p)
+  if p['route']=='meten112':return await meetwerk112(req,u,m,b,p)
   if p['route']=='werk106':return await leeswerk106(req,u,m,b,p)
   if p['route']=='meerdere':return await vergelijk102(req,u,m,b,p)
   if FASE91>=95 and p['route']=='reeks':return await reeks95(req,u,m,b,p)
@@ -309,6 +311,34 @@ async def alternatief104(req,u,m,args,b,v):
  uit=await machine93(req,u,m,dict(op='web',host=args['host'],link=naam),b)
  if uit.get('ok'):uit['gevonden104']=naam
  return uit
+
+
+def meetantwoord112(doel,waarde):
+    if type(waarde) not in (int,float) or not 0<=waarde<=10**7:
+        return ''
+    apps={'notepad':'Kladblok','calculator':'Rekenmachine','mspaint':'Paint','winword':'Word','excel':'Excel','powerpnt':'PowerPoint'}
+    if doel in apps:
+        if waarde!=int(waarde):
+            return ''
+        return apps[doel]+(' heeft een zichtbaar hoofdvenster.' if waarde else ' heeft geen zichtbaar hoofdvenster in deze sessie.')
+    getal=str(round(waarde,2)).replace('.',',')
+    if doel=='ram':
+        return 'Beschikbaar RAM op de gekoppelde pc is '+getal+' GiB.'
+    if doel not in ('ramprocent','cpu','gpu') or waarde>100:
+        return ''
+    label={'ramprocent':'Werkgeheugen in gebruik','cpu':'CPU-gebruik','gpu':'Drukst bezette GPU-engine'}[doel]
+    return label+' op de gekoppelde pc is '+getal+'%.'
+
+
+async def meetwerk112(req,u,m,b,p):
+    doel=meetdoel112(b[-1])
+    if not doel or doel!=p.get('doel112') or not toegestaan91(p):
+        raise ValueError()
+    v=await machine93(req,u,m,dict(op='meten112',doel=doel),b)
+    antwoord=meetantwoord112(doel,v.get('waarde')) if v.get('ok') is True else ''
+    if not antwoord:
+        return status93(b,'controle',0,'Geen geldige Windows-meting ontvangen. Controleer of de teller beschikbaar is.')
+    return status93(b,'klaar',1,antwoord)
 
 
 async def leeswerk106(req,u,m,b,p):

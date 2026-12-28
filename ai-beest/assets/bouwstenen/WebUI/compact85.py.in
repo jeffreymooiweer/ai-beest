@@ -1,7 +1,7 @@
 """
 title: Qwen compacte gereedschapsuitvoer
 description: Houd de originele chat intact. Verwijder terminalopmaak en voortgang uit toolberichten voor het model en beperk lange resultaten met behoud van het slot.
-version: 4.37.1
+version: 4.39.9
 """
 import json
 import re
@@ -533,7 +533,7 @@ async def huidig90(body,meta,identity):
             if checked86 is not b:label='ontbreekt86'
             b=checked86
     if mode87:
-        nm=1 if mode87 in ('reden87','vertolk87','techniek87') else 0
+        nm=int(diep112(q,mode87,gesprek112(q,mode87,ms,idx)))
         b=pas87(b,meta,q,mode87,nm,ms,idx)
         b['model']=MD[nm]
         if 'selected_model_id' in meta:meta['selected_model_id']=MD[nm]
@@ -1712,7 +1712,10 @@ def einde87(body,who):
     if not v or not v[1]or v[0]not in ('reden87','vorm87','exact87','json87','vertolk87','techniek87'):return body
     q=question(ms).strip()
     if not q:return body
-    text=opmaak87(v[0],q,as_text(ms[-1].get('content')))
+    idx=max((i for i,m in enumerate(ms) if m.get('role')=='user'),default=-1)
+    if idx<0 or any(m.get('role')=='tool' or m.get('tool_calls') or m.get('error') or m.get('files') or m.get('images') for m in ms[idx:]):return body
+    if any(vv.get('type')in ('function_call','function_call_output')for vv in ms[-1].get('output')or[]):return body
+    text=nakijken112(v[0],q,ms,idx) or opmaak87(v[0],q,as_text(ms[-1].get('content')))
     return finish25(body,text)if text else body
 
 
